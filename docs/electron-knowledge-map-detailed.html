@@ -1,0 +1,549 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Electron 知识地图 · 详细版(串讲 + 生活模型)</title>
+<style>
+:root{
+  --bg:#0f1115; --bg2:#151820; --bg3:#1b1f29; --line:#272c38;
+  --fg:#e6e9ef; --fg2:#a6aebd; --fg3:#6f7789;
+  --acc:#7aa2f7; --acc2:#bb9af7; --ok:#9ece6a; --bad:#f7768e; --cyan:#7dcfff;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--fg);
+  font:15px/1.75 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--acc);text-decoration:none}
+code,.mono{font-family:"Cascadia Code",Consolas,"JetBrains Mono",monospace;font-size:.9em}
+code{background:#20252f;color:var(--cyan);padding:1px 5px;border-radius:4px}
+
+#wrap{display:grid;grid-template-columns:250px minmax(0,1fr);max-width:1500px;margin:0 auto}
+#toc{position:sticky;top:0;height:100vh;overflow-y:auto;padding:26px 18px;
+  border-right:1px solid var(--line);background:var(--bg2)}
+#toc h3{margin:0 0 14px;font-size:12px;letter-spacing:.14em;color:var(--fg3);text-transform:uppercase}
+#toc a{display:block;padding:6px 9px;border-radius:6px;color:var(--fg2);font-size:13.5px;
+  border-left:2px solid transparent;margin-bottom:2px}
+#toc a:hover{background:var(--bg3);color:var(--fg)}
+#toc a.cur{color:var(--acc);border-left-color:var(--acc);background:#1a2030}
+#toc a b{color:var(--fg3);font-weight:400;margin-right:6px}
+main{padding:34px 40px 120px;min-width:0}
+
+header{border-bottom:1px solid var(--line);padding-bottom:26px;margin-bottom:8px}
+h1{font-size:29px;margin:0 0 8px;letter-spacing:-.01em}
+.sub{color:var(--fg2);font-size:14.5px;margin:0 0 20px}
+.badge{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:20px;
+  background:#1d2432;color:var(--acc);border:1px solid #2c3648;margin-right:6px}
+
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:20px 0 6px}
+.chain .stop{background:var(--bg3);border:1px solid var(--line);border-radius:8px;
+  padding:7px 11px;font-size:13px;color:var(--fg)}
+.chain .arw{color:var(--fg3);font-size:13px}
+.chain .arw small{display:block;font-size:10px;color:var(--fg3);text-align:center;line-height:1.3}
+.loopnote{font-size:13px;color:var(--fg2);background:#171b23;border-left:2px solid var(--acc2);
+  padding:10px 14px;border-radius:0 6px 6px 0;margin:14px 0 0}
+
+section{padding:44px 0 10px;border-top:1px solid var(--line);margin-top:14px}
+section:first-of-type{border-top:none}
+.ch-no{font-size:12px;letter-spacing:.18em;color:var(--fg3)}
+h2{font-size:23px;margin:6px 0 12px}
+.bridge{background:#161a22;border:1px solid var(--line);border-left:3px solid var(--acc);
+  padding:13px 16px;border-radius:0 8px 8px 0;margin:0 0 24px;color:var(--fg2);font-size:14px}
+.bridge b{color:var(--fg)}
+.bridge .lbl{color:var(--acc);font-size:12px;letter-spacing:.1em;display:block;margin-bottom:4px}
+
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:11px;
+  padding:19px 21px;margin-bottom:14px}
+.card.hide{display:none}
+.ch{display:flex;align-items:baseline;gap:10px;margin-bottom:4px}
+.ch .num{font-size:12px;color:var(--acc);font-family:monospace;padding-top:2px;flex:none}
+.ch h4{margin:0;font-size:17px;font-weight:600}
+.ch .tag{font-size:11px;color:var(--fg3);border:1px solid var(--line);
+  border-radius:20px;padding:1px 8px;margin-left:auto;flex:none}
+.essence{color:var(--fg);margin:8px 0 14px;font-size:14.5px}
+
+.scene{background:linear-gradient(180deg,#1d2331,#1a1f2b);border:1px solid #2b3448;
+  border-radius:9px;padding:13px 16px;margin:0 0 14px;font-size:14px;color:#cfd6e4}
+.scene .h{display:block;font-size:11.5px;letter-spacing:.1em;color:var(--acc2);margin-bottom:5px}
+.scene b{color:#fff;font-weight:600}
+
+.land{font-size:13px;color:var(--fg2);margin:0 0 12px;padding-left:2px}
+.land .h{color:var(--fg3);font-size:11.5px;letter-spacing:.1em;margin-right:6px}
+.land code{font-size:12.5px}
+
+.traps{margin:0;padding:0;list-style:none}
+.traps li{position:relative;padding-left:20px;font-size:13.5px;color:#e8b9c2;margin-bottom:5px}
+.traps li::before{content:"⚠";position:absolute;left:0;color:var(--bad);font-size:12px}
+.traps .h{display:block;font-size:11.5px;letter-spacing:.1em;color:var(--fg3);margin-bottom:6px;padding-left:0}
+.traps .h::before{content:""}
+
+body.slim .scene, body.slim .traps, body.slim .land{display:none}
+body.slim .card{padding:14px 18px}
+body.slim .essence{margin-bottom:0}
+
+#hud{position:fixed;top:0;left:0;right:0;z-index:20;display:flex;gap:8px;align-items:center;
+  padding:8px 16px;background:rgba(15,17,21,.9);backdrop-filter:blur(10px);
+  border-bottom:1px solid var(--line);transform:translateY(-100%);transition:transform .22s}
+#hud.on{transform:none}
+#q{flex:1;max-width:420px;background:var(--bg3);border:1px solid var(--line);border-radius:7px;
+  color:var(--fg);padding:6px 11px;font-size:13px;outline:none}
+#q:focus{border-color:var(--acc)}
+#hud button{background:var(--bg3);border:1px solid var(--line);border-radius:7px;color:var(--fg2);
+  padding:6px 11px;font-size:12.5px;cursor:pointer}
+#hud button:hover{border-color:var(--acc);color:var(--fg)}
+#cnt{font-size:12px;color:var(--fg3);margin-left:auto}
+
+footer{margin-top:50px;padding-top:24px;border-top:1px solid var(--line);
+  font-size:13px;color:var(--fg3)}
+footer table{width:100%;border-collapse:collapse;margin:12px 0}
+footer td{padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+footer td:first-child{color:var(--acc);white-space:nowrap;font-family:monospace}
+@media (max-width:900px){
+  #wrap{grid-template-columns:1fr}
+  #toc{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line)}
+  main{padding:24px 18px 80px}
+}
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <input id="q" placeholder="搜索知识点…（/ 聚焦，Esc 清空）" autocomplete="off">
+  <button id="b-fold">只看要点</button>
+  <button id="b-reset">重置</button>
+  <span id="cnt"></span>
+</div>
+
+<div id="wrap">
+  <nav id="toc"><h3>目录</h3></nav>
+  <main>
+    <header>
+      <div class="badge">阶段 1-6</div><div class="badge" id="b-count">知识点</div><div class="badge">14 个真 Bug</div>
+      <h1>Electron 知识地图 · 详细版</h1>
+      <p class="sub">
+        这一版不是「知识清单」，是<strong>一条因果链</strong>。每一节都在回答同一个问题：
+        上一节解决了什么，又因此露出了什么新麻烦 —— 所以下一节必须存在。
+        <br>生活模型统一成<strong>一栋公司</strong>，从第一章用到第七章，方便一次性把整套东西记住。
+      </p>
+
+      <div class="chain">
+        <span class="stop">① 进程模型</span>
+        <span class="arw">→<small>分开了，看不见</small></span>
+        <span class="stop">② IPC</span>
+        <span class="arw">→<small>能说话 = 能攻击</small></span>
+        <span class="stop">③ 安全</span>
+        <span class="arw">→<small>锁住了，得会开门</small></span>
+        <span class="stop">④ 生命周期</span>
+        <span class="arw">→<small>活着，才要常驻</small></span>
+        <span class="stop">⑤ 系统能力</span>
+        <span class="arw">→<small>常驻 + 重活 = 卡</small></span>
+        <span class="stop">⑥ 性能</span>
+        <span class="arw">→<small>快了，得发出去</small></span>
+        <span class="stop">⑦ 工程化</span>
+        <span class="arw">↩<small>发出去会坏、会被改</small></span>
+        <span class="stop" style="border-color:#3a2f4a;color:var(--acc2)">回到 ①③</span>
+      </div>
+
+      <p class="loopnote">
+        <strong>注意最后那个回头箭头。</strong> 阶段 7 的自动更新把整张地图接成了一个环：
+        你把代码发到了别人机器上 → 它会被篡改（安全）→ 它坏了你得知道（日志）→
+        你想修它就得再发一次（更新）。<strong>闭环的每一段，都是最初那两章埋的伏笔。</strong>
+      </p>
+    </header>
+
+    <div id="body"></div>
+
+    <footer>
+      <b>怎么用这份东西</b>
+      <table>
+        <tr><td>第一遍</td><td>只读每张卡的「本质」和「生活模型」，把所有卡片串成一个故事。别背细节。</td></tr>
+        <tr><td>第二遍</td><td>看「项目落点」，回到代码里对着读一遍 —— 抽象概念只有落到具体行才算你的。</td></tr>
+        <tr><td>第三遍</td><td>只看「坑」。这些是 14 个真 Bug 攒出来的，比任何教程都值钱。</td></tr>
+        <tr><td>复习</td><td>按 <code>/</code> 搜索关键词（如 <code>GC</code>、<code>沙箱</code>、<code>window-all-closed</code>），能立刻定位它属于哪一章、为什么在那。</td></tr>
+      </table>
+      <p style="margin-top:14px">
+        配套文件：<code>docs/knowledge-map.md</code>（进度与薄弱点）·
+        <code>docs/bug-lab.md</code>（Bug 复盘）· <code>docs/decisions.md</code>（ADR 决策）·
+        <code>docs/electron-knowledge-map.html</code>（节点图版，用来查）
+      </p>
+    </footer>
+  </main>
+</div>
+
+<script>
+"use strict";
+
+var CHAPTERS = [
+{
+  id:"c1", no:"①", name:"进程模型",
+  bridge:'起点：网页只有一个进程。桌面应用一旦要碰文件、托盘、窗口，单进程就意味着「任何一行 JS 都能摸到你的系统」。<b>Electron 的答案不是更小心，而是物理隔开</b> —— 于是复杂度从「怎么写安全代码」变成了「谁在哪儿、怎么说话」。',
+  points:[
+  { n:"①-1", t:"Main 主进程", tag:"唯一",
+    essence:"全应用只有一个。Node 环境，是所有其他进程的父进程，窗口创建、系统交互、进程协调全在这里，连 UI 线程也是它。",
+    scene:"办公室只有一间<b>总经理室</b>。所有签字、所有对外联络、所有钥匙都在这里。他一被占住开长会，整层楼就没人能办事 —— 这就是<code>阻塞主进程 = 冻结应用</code>的真正含义：不是变慢，是<b>彻底停摆</b>。",
+    land:"electron/main.ts —— 窗口、托盘、IPC handler、日志、更新，全在这一个文件里。",
+    traps:["同步 fs / 同步 child_process / 大循环直接写在这里","app ready 之前大部分 API 不可用，太早调用会静默失效"] },
+
+  { n:"①-2", t:"Renderer 渲染进程", tag:"每窗口一个",
+    essence:"每开一个窗口就有一个，Chromium 环境，只负责把界面画出来。默认碰不到 Node。",
+    scene:"每个工位一间<b>独立隔间</b>。你能自由布置自己的桌面（渲染），但抽屉全是锁着的 —— 想要文件、想要系统能力，必须走内部申请单。所以<code>Renderer 里没有 require</code> 不是 bug，是设计。",
+    land:"src/App.tsx、src/tools/ 下的各个工具组件 —— 整个 React 应用都活在这一侧。",
+    traps:["以为 renderer 里能 require、能用 fs","以为 preload 和页面共用同一个 window 对象（contextIsolation 之后不是）"] },
+
+  { n:"①-3", t:"Preload 预加载脚本", tag:"唯一特权通道",
+    essence:"跑在 Renderer 里，却拥有特权。它是页面和 Main 之间唯一的投递口 —— 也是整个安全模型的地基。",
+    scene:"<b>前台小姐</b>。她坐在你的工位旁边，但她能进机房。你只能把单子递给她（调用你暴露出来的那几个函数），你拿不到她的钥匙。<code>contextBridge.exposeInMainWorld</code> 干的就是这件事：<b>暴露能力，不暴露钥匙</b>。",
+    land:"electron/preload.ts —— exposeInMainWorld 是文件里第一条可执行语句。",
+    traps:["sandboxed preload 的 require 白名单极窄，引第三方包必炸（Bug-006 就死在这）","preload 抛错不会让应用崩，只会让 window.electronAPI 静默变成 undefined，然后所有功能一起失灵"] },
+
+  { n:"①-4", t:"utilityProcess 工具进程", tag:"可选",
+    essence:"由 Main fork 出来的 Node 子进程，官方推荐用它替代 child_process.fork。适合 CPU 密集、易崩、不可信的活儿。",
+    scene:"把危险实验搬去<b>隔壁防爆实验室</b>：炸了只损失一间房，主楼照常办公。它和 Worker 的关键区别是<b>有完整 Node</b>，而 Worker 只有浏览器环境。",
+    land:"本项目未使用（大文件场景选了 Web Worker，因为只需要算法，不需要 Node）。",
+    traps:["以为 Web Worker 里能用 fs —— 用不了，它是浏览器环境"] }
+  ]
+},
+
+{
+  id:"c2", no:"②", name:"IPC 通信",
+  bridge:'①把三块地皮分开了，代价是它们<b>彼此看不见</b>。于是所有协作都必须变成消息。<b>这一章的全部难点，都来自消息是异步的、会丢的、会重复的、会阻塞的。</b>',
+  points:[
+  { n:"②-1", t:"invoke / handle（一问一答）", tag:"请求-响应",
+    essence:"Renderer 发 invoke(channel, ...args)，Main 用 ipcMain.handle 接住，返回一个 Promise。参数和返回值都走结构化克隆。",
+    scene:"<b>填单子递交，等回执</b>。单子上写错了部门名字（channel 两端拼得不一致），没人接这张单子 —— 于是你就一直等下去。它<b>不回你，也不告诉你错了</b>。这是新手最常卡住的地方：不是报错，是永远 pending。",
+    land:"electron/main.ts 里的 ipcMain.handle；electron/preload.ts 里对 invoke 的封装。",
+    traps:["channel 名两端不一致 → Promise 永久 pending，不报错、不超时","handler 里抛的错，Renderer 只拿到 message 字符串，栈丢了 —— 排查要多看 Main 侧日志"] },
+
+  { n:"②-2", t:"send / on（单向推送）", tag:"一次发起，多次更新",
+    essence:"Main → Renderer 用 webContents.send，Renderer → Main 用 ipcRenderer.send。适合进度、状态变化这类推送。",
+    scene:"<b>快递进度</b>。你下单一次，之后每到一个站点它自动推你一条。要是用 invoke 干这件事，等于你<b>每 5 秒打一次电话问到哪了</b> —— 既吵又慢，还占着前台。",
+    land:"Base64 的分块进度事件；preload 里的 onXxx 包装必须返回一个 unsubscribe 函数。",
+    traps:["订阅不清理 → 监听器累积，一次推送触发 N 次回调，还持有旧 state（React 里表现为进度条乱跳）"] },
+
+  { n:"②-3", t:"结构化克隆", tag:"唯一的序列化方式",
+    essence:"Electron 8 起 IPC 只用结构化克隆。函数和 DOM 节点传不过去；大对象跨进程 = 一次完整内存复制，且序列化的 CPU 花在发送方主线程上。",
+    scene:"你能把<b>菜谱</b>寄给朋友，但寄不了<b>厨师的手</b>。所以能力永远不能跨进程传递，只能在使用方<b>现场组装</b> —— 这句正是 shared/tool-manifest.ts 为什么必须是纯数据的原因。",
+    land:"shared/tool-manifest.ts（纯数据，两边都能 import）；src/tools/index.ts（组件表，只在 Renderer）。",
+    traps:["传 class 实例过去 → 变成普通对象，方法全丢","传巨大的 Uint8Array → 序列化把主线程占住，UI 直接卡"] },
+
+  { n:"②-4", t:"MessagePort 端口直连", tag:"进阶",
+    essence:"一边 new MessageChannel()，用 postMessage 把一端传过去，之后两边直连，不再经过 Main 转发。",
+    scene:"两个人之间<b>拉一根专线电话</b>，不用每次都打总机转接。数据量大、频率高时，省下的是总机的时间。",
+    land:"本项目未使用（当前数据量还不需要）。",
+    traps:["Main 侧收到的是 MessagePortMain，必须 .start() 才开始收消息，忘了就是静默不收"] },
+
+  { n:"②-5", t:"三个禁区", tag:"别碰",
+    essence:"ipcRenderer.sendSync、@electron/remote、同步 fs —— 三者本质相同：让某个进程站着等。",
+    scene:"让一个人<b>杵在总机前面等答复</b>。他不动，后面所有电话全堵死。主进程一堵，全应用的 UI 一起冻住。",
+    land:"本项目全程用 invoke（异步），未使用任何同步 IPC。",
+    traps:["以为 sendSync 只是慢一点 —— 它慢的是整个应用，不是那一次调用"] }
+  ]
+},
+
+{
+  id:"c3", no:"③", name:"安全边界",
+  bridge:'②打通了消息通道，同时也<b>给攻击者打通了</b>。页面里只要有一段不可信脚本（第三方库、用户粘贴的 HTML、被劫持的远程内容），它就能顺着这条通道向上要能力。<b>所以这一章不是加防护，是重新画边界。</b>',
+  points:[
+  { n:"③-1", t:"三件套", tag:"默认就该全开",
+    essence:"contextIsolation:true（Electron 12 起默认）、nodeIntegration:false（默认）、sandbox:true（20 起默认）。三个一起才成立，缺一个就漏。",
+    scene:"这是<b>三道门禁</b>，不是三道装饰。真实事故几乎都不是有人攻破了门禁，而是<b>有人为了省事自己把门打开了</b> —— 三个月后，页面里一个第三方统计脚本就拥有了你整个文件系统。",
+    land:"electron/main.ts 创建窗口时的 webPreferences。",
+    traps:["为图方便开一次 nodeIntegration:true，之后再没人记得关回来","只在 dev 放松、prod 收紧 —— 于是 dev 里根本测不出安全问题"] },
+
+  { n:"③-2", t:"contextBridge 的正确姿势", tag:"暴露能力，不暴露钥匙",
+    essence:"exposeInMainWorld 里，数据是复印并冻结的，函数是跨上下文的代理。官方要求：每个 IPC 消息暴露一个专用方法。",
+    scene:"前台只替你办<b>特定的几件事</b>，而且每件事都有固定表格。你要是把机房门禁卡整个交出去（直接暴露 ipcRenderer），那前台就白设了。",
+    land:"electron/preload.ts 里逐个方法的 exposeInMainWorld。",
+    traps:["官方反例：直接暴露 ipcRenderer，或做一个不做参数过滤的万能 invoke —— 等于让任意页面发任意 IPC"] },
+
+  { n:"③-3", t:"外链与新窗口", tag:"两个高危出口",
+    essence:"setWindowOpenHandler 拦下所有新窗口请求，默认 deny；确认安全的 URL 才交给 shell.openExternal 用系统浏览器打开。",
+    scene:"公司的<b>正门和后门</b>。不设防就等于允许任何人从窗户进来。而 openExternal 更危险：它把 URL 交给<b>操作系统的协议处理器</b>，一个 file:// 或自定义协议就可能变成任意命令执行。",
+    land:"electron/main.ts 的窗口创建段。",
+    traps:["shell.openExternal 直接吃用户可控输入 —— 官方安全文档点名的 RCE 面","以为只要是我们自己页面的链接就安全，实际链接内容来自内容源"] },
+
+  { n:"③-4", t:"身份与入参", tag:"别信自报身份",
+    essence:"用 event.sender / event.senderFrame 校验消息真正的来源；所有来自 Renderer 的入参都按不可信数据处理：校验、归一化、限大小。",
+    scene:"<code>event.sender</code> 是<b>门禁刷工牌</b>（系统发的，改不了）；入参里的 toolId 是<b>你嘴上说自己是老板</b>。门卫该信哪个？只有前者。",
+    land:"electron/main.ts 里所有 ipcMain.handle 的第一个参数。",
+    traps:["相信 renderer 传来的 toolId、路径、大小，直接当可信值用"] },
+
+  { n:"③-5", t:"能力裁剪（本项目的做法）", tag:"Bug-004 的产物",
+    essence:"不给工具完整的 ctx，而是按它声明的 permissions 逐项注入。工具拿不到没申请的能力。",
+    scene:"给每个员工<b>只开他工位那一扇抽屉</b>，而不是把整串钥匙给他。这样即使某个工具被投毒，它也只能干自己那摊事。",
+    land:"src/tools/context-factory.ts 的 buildContext(permissions)；shared/tool-manifest.ts 里每个工具声明自己需要什么。",
+    traps:["权限裁剪的价值，取决于被裁剪方能不能绕过 —— 如果 ctx 里还留着一个万能 invoke，裁剪就等于没做（Bug-004 就是这么漏的）"] }
+  ]
+},
+
+{
+  id:"c4", no:"④", name:"窗口与生命周期",
+  bridge:'③把边界画好了，接下来回答一个更基本的问题：<b>这些东西什么时候出生、什么时候死</b>。Electron 的退出链路反直觉的地方特别多，而托盘应用（正是我们这个）恰好全踩在那些反直觉上。',
+  points:[
+  { n:"④-1", t:"创建窗口", tag:"dev 与 prod 不同构",
+    essence:"webPreferences 里配 preload 和三件套；dev 用 loadURL 指向 dev server，prod 用 loadFile 加载打包产物；用 app.isPackaged 区分环境，不要用 NODE_ENV。",
+    scene:"<b>装修图纸 vs 成品房</b>。开发时住的是工地（dev server，随时改随时刷），上线后住的是成品楼（本地静态文件）。搞混了，就会出现本地好好的、装上就白屏。",
+    land:"electron/main.ts；vite.config.ts 决定 dev 时加载哪个 URL。",
+    traps:["用 process.env.NODE_ENV 判断环境 —— 打包后它可能是 undefined 而不是 production"] },
+
+  { n:"④-2", t:"关闭链路", tag:"反直觉重灾区",
+    essence:"close 可以 preventDefault 拦住，closed 时窗口已经销毁、拦不住。app.quit() 会先发 before-quit，尝试关所有窗，全关成功才发 will-quit。而走 app.quit() 这条路时，window-all-closed <b>不会触发</b>（官方文档原话）。",
+    scene:"<b>下班锁门</b>：先贴已打烊的牌子，再拉总闸，最后走人。顺序反了，就会有人还在屋里干活灯就灭了 —— 表现成应用卡在后台关不掉，而且不报任何错。",
+    land:"electron/main.ts 的 isQuitting 标记 + before-quit 兜底。",
+    traps:["Cmd+Q / app.quit() 路径下 window-all-closed 不触发 —— 依赖它做清理会漏","macOS 惯例是 window-all-closed 不退出，等 activate 重建窗口"] },
+
+  { n:"④-3", t:"三种退出方式", tag:"选错就卡死",
+    essence:"app.quit() 优雅（发事件、可被拦）；app.exit() 立即退（before-quit / will-quit 都不发）；win.destroy() 强制销毁窗口（不触发 close，但保证触发 closed）。",
+    scene:"quit 是<b>正常下班走流程</b>，exit 是<b>拉消防闸</b>，destroy 是<b>把房间直接拆了</b>。托盘应用最典型的 bug（Bug-002 僵尸状态）就是走流程时先拉闸后挂牌。",
+    land:"electron/main.ts 的托盘退出逻辑。",
+    traps:["先 app.quit() 再设 isQuitting=true —— 顺序反了，窗口被拦，应用永远退不掉且没有任何报错"] },
+
+  { n:"④-4", t:"单实例锁", tag:"桌面端必备",
+    essence:"app.requestSingleInstanceLock()，拿不到就直接退出；拿到后在 second-instance 事件里把已有窗口唤到前台。",
+    scene:"一个公司只能有<b>一个前台</b>。用户双击第二次图标，不该新开一家公司，而应该把原来那家的门打开。",
+    land:"electron/main.ts 启动流程最前面。",
+    traps:["忘了加 → 用户双击两次，两个实例抢同一个 userData，日志与配置文件互相覆盖"] },
+
+  { n:"④-5", t:"托盘常驻的特殊性", tag:"本项目形态",
+    essence:"托盘应用不能关窗即退出，否则常驻就失去意义。做法是拦截 close、隐藏窗口，并在 window-all-closed 里什么都不做。",
+    scene:"<b>便利店</b>：关门（关窗）不等于打烊（退出）。灯还亮着、人还留着，只是不对外营业了。",
+    land:"electron/main.ts 的 close 拦截 + 托盘菜单的显示/隐藏。",
+    traps:["拦截 close 之后忘了提供真正的退出路径 → 用户只能去任务管理器杀进程"] }
+  ]
+},
+
+{
+  id:"c5", no:"⑤", name:"系统能力",
+  bridge:'④让应用能活着、能常驻了。<b>而桌面端和网页真正的分界线，就在这一章</b>：托盘、系统对话框、剪贴板、通知、全局快捷键 —— 这些网页永远碰不到的东西，才是用户愿意装一个 exe 的理由。',
+  points:[
+  { n:"⑤-1", t:"Tray 托盘", tag:"GC 坑",
+    essence:"Tray 实例必须用模块级或全局变量持有。官方 FAQ 原话：托盘几分钟后自己消失，就是变量被垃圾回收了。",
+    scene:"<b>没拴绳的氢气球</b>。函数一执行完，最后一根线一松，GC 这阵风就把它收走了 —— <b>不报错、不崩溃</b>，只是过一会儿图标没了。这是典型的静默失败，也是最早教你怀疑「看不见的地方」的例子。",
+    land:"electron/main.ts 模块级的 tray 变量。",
+    traps:["把 new Tray 写在函数里的局部变量 → 托盘图标过一会凭空消失"] },
+
+  { n:"⑤-2", t:"dialog 系统对话框", tag:"会用父窗口",
+    essence:"showOpenDialog 返回 Promise&lt;{canceled, filePaths}&gt;；传入父窗口会变模态；filters 限定文件类型。",
+    scene:"<b>公司的访客登记台</b>。传不传父窗口，区别是它是否把整个应用挡住、只等这一个答复。不传，用户可能把主窗口关掉了，对话框还飘在那。",
+    land:"electron/main.ts 的文件选择 handler。",
+    traps:["不传父窗口 → 对话框与主窗口脱节，用户以为应用卡了","忘了处理 canceled —— 用户点取消后拿到 undefined 再解构就崩"] },
+
+  { n:"⑤-3", t:"shell", tag:"高危",
+    essence:"openExternal 开外部链接，showItemInFolder 在资源管理器里定位，trashItem 进回收站。",
+    scene:"<code>openExternal</code> 是<b>把东西递给门外的陌生人</b>：递什么由你决定，但一旦递错，后果由操作系统执行。所以必须先校验协议（只允许 https），再递。",
+    land:"electron/main.ts。",
+    traps:["openExternal 吃用户可控输入 = 官方点名的任意命令执行面"] },
+
+  { n:"⑤-4", t:"globalShortcut", tag:"要释放",
+    essence:"应用不聚焦也能响应；退出时在 will-quit 里 unregisterAll。",
+    scene:"<b>全楼广播</b>。你说一句话，不管别人在哪个房间都能听见 —— 权力很大，所以用完必须交还，否则就是占着别人的快捷键。",
+    land:"本项目尚未使用（阶段 3 的待补项）。",
+    traps:["注册后不释放 → 应用退出后快捷键仍被占用，直到重启系统"] },
+
+  { n:"⑤-5", t:"app.getPath 与假路径", tag:"Bug-007",
+    essence:"userData / crashDumps / temp / logs 都必须用 app.getPath 拿，不能自己拼接。",
+    scene:"<b>问物业要房间号</b>，而不是自己按习惯猜一个。我踩过：<code>join(userData, &quot;crashes&quot;)</code> 看着很像，其实是<b>一个根本不存在的目录</b> —— 崩溃转储永远写不进去，而你不会收到任何报错。",
+    land:"electron/logger.ts 的 crashDumpsPath()。",
+    traps:["手写拼接系统路径 —— 名字像不代表存在","写不进去时库往往只 emit 一个 error 事件，没人监听就等于静默"] },
+
+  { n:"⑤-6", t:"Notification / clipboard / Menu", tag:"其余 Main 侧能力",
+    essence:"系统通知、剪贴板读写、应用菜单、托盘菜单，全部只在 Main 侧。",
+    scene:"这些是<b>只有前台能办的外事</b>。页面想弹系统通知，必须先递单子（走 IPC）—— 这也正是为什么「下载完成发通知」这件事在测试里断言不了：通知是操作系统画的，不在你的页面里。",
+    land:"electron/main.ts（托盘菜单、更新通知）。",
+    traps:["以为能在 Renderer 里直接弹系统通知","托盘菜单每次状态变化后要重建，否则菜单项永远显示旧状态"] }
+  ]
+},
+
+{
+  id:"c6", no:"⑥", name:"性能",
+  bridge:'⑤让应用变成了一个<b>长期驻留、还要干实事</b>的东西。常驻 + 重活 = 卡顿的温床，而 Electron 的卡顿有个特点：<b>主进程被堵时，整个应用看起来像死了，但任务管理器里 CPU 并不高</b> —— 因为它在等，不是在算。',
+  points:[
+  { n:"⑥-1", t:"主进程红线", tag:"第一条",
+    essence:"任何在主进程里同步等待的东西，都会冻结所有窗口的 UI。官方性能清单把它列在第一条。",
+    scene:"回到①的总经理室：他站在那儿等一个答复，全公司就都停着。判别方法很简单 —— <b>这段代码是在等（IO、网络、磁盘），还是在算（CPU）？</b> 等，就异步；算得久，就挪走。",
+    land:"electron/main.ts 里所有 handler。",
+    traps:["在主进程里做 Base64、哈希、大 JSON 解析","批量 writeFileSync 写日志"] },
+
+  { n:"⑥-2", t:"大文件：Worker + 分块", tag:"阶段 4 主线",
+    essence:"CPU 密集的部分放进 Worker，主线程只负责切片与回传；用 highWaterMark 控制读取背压。Base64 的分块大小必须是 3 的倍数，否则块边界会错位。",
+    scene:"<b>搬家</b>：不是一个人扛整柜子（一次性读进内存），而是一箱一箱搬（分块），而且<b>箱子必须按格子的整数倍装</b>（3 的倍数）—— 否则每箱都剩三分之一格，拼起来就是错位的乱码。",
+    land:"electron/base64-worker.ts、src/tools/BigFileBase64Tool.tsx；Bug-003 就是这个错位。",
+    traps:["BLOCK_SIZE 不是 3 的倍数 → Base64 静默损坏，文件看着能解码但内容是错的","不监听流 error → 一次 EISDIR 就能让进程直接退出（Bug-011）"] },
+
+  { n:"⑥-3", t:"IPC 传大数据", tag:"成本在发送方",
+    essence:"结构化克隆的成本花在发送方主线程上。能少传就少传，能分块就分块，能传引用（临时文件 / MessagePort）就不要传内容。",
+    scene:"<b>寄快递</b>：打包（序列化）的时间由寄件人承担。你寄一个 200MB 的箱子，别人没收到之前，你自己先被胶带缠住动不了。",
+    land:"Base64 结果的回传路径。",
+    traps:["一次 invoke 返回完整的 500MB buffer → 发送方 UI 卡死"] },
+
+  { n:"⑥-4", t:"启动耗时", tag:"阶段 7 待做",
+    essence:"冷启动的每一毫秒都在用户按下图标之后。可优化点：延后非必要模块、减少同步 IO、控制 asar 里的文件数量。",
+    scene:"<b>开店前的准备</b>。你不需要在开门那一刻把所有货都摆好 —— 先把灯打开、把门打开，货可以边营业边摆。",
+    land:"electron/main.ts 的模块顶层 import（现在 logger 就是顶层同步跑的）。",
+    traps:["顶层 import 一堆重模块 + 同步初始化 —— 全压在第一帧之前"] },
+
+  { n:"⑥-5", t:"内存与泄漏", tag:"常驻应用的天敌",
+    essence:"长期驻留意味着泄漏会被放大。常见泄漏：IPC 订阅没清理、Tray/Menu 反复创建不销毁、事件监听器累积。",
+    scene:"<b>一间天天有人进出、却从不扔垃圾的办公室</b>。一天看不出问题，一周后连路都走不通 —— 常驻应用的所有慢性病，本质都是这个。",
+    land:"preload 的 unsubscribe；main.ts 里 rebuildTrayMenu 的旧菜单。",
+    traps:["React 组件卸载后没有调用 unsubscribe → 每次挂载多一份监听"] }
+  ]
+},
+
+{
+  id:"c7", no:"⑦", name:"工程化与发布",
+  bridge:'⑥把东西做快了、做稳了。<b>但「在我电脑上能跑」和「在别人电脑上能跑」是两件不同的事</b> —— 这一章的所有坑，本质都是同一句话：<code>dev 和 prod 不是同一个程序</code>。而自动更新，则把整张地图接成了一个环。',
+  points:[
+  { n:"⑦-1", t:"dev 与 prod 不同构", tag:"Bug-009 的根源",
+    essence:"打包后：依赖树形态变了、模块解析条件变了、路径变了、资源要靠 asar 虚拟路径访问，ESM 在打包环境里还有额外限制。",
+    scene:"<b>同一份图纸，两个施工队</b>。dev 队手上什么材料都有（node_modules 全在），prod 队只有你交给他的那一箱（bundle）。你在 dev 里 import 的、顺手能拿到的一切，prod 里可能根本不存在。",
+    land:"Bug-006（preload 引了第三方包 → 打包后 require 失败）、Bug-009（electron-log 的 browser 条件让主进程拿到了 renderer 实现 → log.transports 直接 undefined）。",
+    traps:["依赖库的 exports 条件（browser / node）在打包器眼里和 Node 眼里不一样","dev 里能 require 的包，打包后要么已被 bundle 进去、要么根本不存在，两种都可能"] },
+
+  { n:"⑦-2", t:"打包与 asar", tag:"结构性差异",
+    essence:"asar 是一个归档文件，不是目录：文件路径能读，但一些按目录扫描的操作会失效；asarUnpack 可以把必须保持真实路径的文件放出去。",
+    scene:"<b>把整个仓库压进一个集装箱</b>。里面东西都在，但你不能在集装箱里到处走一圈看看有什么 —— 只能按清单取。所以任何依赖遍历目录的代码，进箱子就会坏。",
+    land:"package.json 的 build.files；electron-builder 的 asar 配置。",
+    traps:["在 asar 里遍历目录、用原生模块、用 require 动态拼接路径"] },
+
+  { n:"⑦-3", t:"代码签名", tag:"跳过，但要知道",
+    essence:"签名回答的是「这个包确实是你发的」。Windows 上不签名也能跑、也能自动更新，代价是 SmartScreen 警告；macOS 上不签名（且未公证）<b>根本装不上</b>。",
+    scene:"<b>公章</b>。Windows 是「没公章也能办事，但对方会多看你两眼」；macOS 是「没公章直接不给你办」。",
+    land:"package.json 的 win 段；本项目选择跳过（CSC_IDENTITY_AUTO_DISCOVERY=false）。",
+    traps:["以为签名能防篡改 —— 它防的是冒充你，不是「改了你的包别让人装」（那是哈希的活）"] },
+
+  { n:"⑦-4", t:"日志与崩溃报告", tag:"Bug-008 的教训",
+    essence:"日志要写到 userData 下；写之前必须验证目录可写，写之后必须确认真的写进去了；crashDumps 是 Crashpad 的数据库根，不是报告目录。",
+    scene:"<b>保安巡逻记录</b>。最怕的不是没记，而是<b>记本子是坏的，却没人告诉你</b>。Bug-008 就是这样：electron-log 写文件失败只 emit 一个 error 事件，没人监听 → 日志一条没写，应用一切正常。",
+    land:"electron/logger.ts（可写性预检 + 回退链 + 错误兜底 + 写后 existsSync 校验）。",
+    traps:["信任日志库一定会报错 —— 它默认静默","假设日志目录一定可写；用假路径拼 crashDumps（Bug-007）"] },
+
+  { n:"⑦-5", t:"自动更新", tag:"把地图接成环",
+    essence:"latest.yml 描述新版本是什么、包在哪、哈希是多少；客户端下载后校验哈希再装。但 latest.yml 本身不被签名保护，所以信任只能来自 HTTPS + 代码签名。",
+    scene:"<b>总部给各分店寄新版操作手册</b>。信里写着新版本号和包裹编号（latest.yml）。如果这封信被人换掉，他会附上一个哈希完全正确的恶意包裹 —— <b>哈希只防路上摔坏，不防源头被换</b>。",
+    land:"electron/updater.ts（状态机 + 痕迹文件自检）、scripts/dev-update-server.mjs（本地更新源）。",
+    traps:["以为 sha512 能防篡改源头 —— 它只防传输损坏","版本号撞车 → 客户端认为已是最新，白测一轮（Bug-012）","这次不装没有作废痕迹 → 下次启动误报上次安装没生效（Bug-013）"] },
+
+  { n:"⑦-6", t:"测试", tag:"正在学",
+    essence:"测试的价值不是覆盖率，而是把一次性的人肉验收变成一条可重复执行命令。重点投在：纯逻辑、IPC 契约、以及少数关键 E2E。",
+    scene:"<b>体检</b>。你不需要每天做全身 CT（E2E 贵且脆），但需要固定的几项血液指标（纯逻辑 + 契约）—— 真正能救命的，往往是那些每晚都能跑一次的便宜检查。",
+    land:"阶段 6-5，尚未开始搭建（项目当前零测试设施）。",
+    traps:["想靠 E2E 覆盖一切 → 慢、脆、还测不到托盘和系统对话框","只测能测的，把「测不了就说明这段代码该改」这个信号忽略掉"] }
+  ]
+}
+];
+
+/* ══════════ 渲染 ══════════ */
+
+var body = document.getElementById("body");
+var toc  = document.getElementById("toc");
+
+CHAPTERS.forEach(function(ch){
+  var a = document.createElement("a");
+  a.href = "#" + ch.id;
+  a.innerHTML = "<b>" + ch.no + "</b>" + ch.name;
+  a.dataset.for = ch.id;
+  toc.appendChild(a);
+
+  var sec = document.createElement("section");
+  sec.id = ch.id;
+  sec.innerHTML =
+    '<div class="ch-no">CHAPTER ' + ch.no + '</div>' +
+    '<h2>' + ch.name + '</h2>' +
+    '<div class="bridge"><span class="lbl">为什么会有这一章</span>' + ch.bridge + '</div>';
+
+  ch.points.forEach(function(p){
+    var el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML =
+      '<div class="ch"><span class="num">' + p.n + '</span><h4>' + p.t + '</h4>' +
+        (p.tag ? '<span class="tag">' + p.tag + '</span>' : '') + '</div>' +
+      '<p class="essence">' + p.essence + '</p>' +
+      '<div class="scene"><span class="h">生活模型</span>' + p.scene + '</div>' +
+      '<p class="land"><span class="h">项目落点</span>' + p.land + '</p>' +
+      (p.traps && p.traps.length
+        ? '<ul class="traps"><span class="h">踩过的坑</span>' +
+          p.traps.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ul>'
+        : '');
+    sec.appendChild(el);
+  });
+
+  body.appendChild(sec);
+});
+
+/* ══════════ 搜索 / 折叠 ══════════ */
+
+var q      = document.getElementById("q");
+var hud    = document.getElementById("hud");
+var cnt    = document.getElementById("cnt");
+var bFold  = document.getElementById("b-fold");
+var bReset = document.getElementById("b-reset");
+var cards  = Array.prototype.slice.call(document.querySelectorAll(".card"));
+var secs   = CHAPTERS.map(function(c){ return document.getElementById(c.id); });
+var total  = cards.length;
+document.getElementById("b-count").textContent = total + " 个知识点";
+
+function apply(){
+  var kw = q.value.trim().toLowerCase();
+  var hit = 0;
+
+  cards.forEach(function(c){
+    var ok = !kw || c.textContent.toLowerCase().indexOf(kw) !== -1;
+    c.classList.toggle("hide", !ok);
+    if (ok) hit++;
+  });
+
+  secs.forEach(function(s){
+    var any = Array.prototype.some.call(
+      s.querySelectorAll(".card"),
+      function(c){ return !c.classList.contains("hide"); }
+    );
+    s.style.display = any ? "" : "none";
+  });
+
+  cnt.textContent = kw ? (hit + " / " + total + " 条命中") : (total + " 个知识点");
+}
+
+q.addEventListener("input", apply);
+q.addEventListener("keydown", function(e){
+  if (e.key === "Escape") { q.value = ""; apply(); q.blur(); }
+});
+
+bFold.addEventListener("click", function(){
+  var off = document.body.classList.toggle("slim");
+  bFold.textContent = off ? "恢复完整" : "只看要点";
+});
+
+bReset.addEventListener("click", function(){
+  q.value = "";
+  document.body.classList.remove("slim");
+  bFold.textContent = "只看要点";
+  apply();
+});
+
+addEventListener("scroll", function(){
+  hud.classList.toggle("on", scrollY > 260);
+}, { passive: true });
+
+addEventListener("keydown", function(e){
+  if (e.key === "/" && document.activeElement !== q) {
+    e.preventDefault(); hud.classList.add("on"); q.focus();
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+    e.preventDefault(); hud.classList.add("on"); q.focus();
+  }
+});
+
+var io = new IntersectionObserver(function(es){
+  es.forEach(function(e){
+    if (!e.isIntersecting) return;
+    Array.prototype.forEach.call(document.querySelectorAll("#toc a"), function(x){
+      x.classList.toggle("cur", x.dataset.for === e.target.id);
+    });
+  });
+}, { rootMargin: "-15% 0px -75% 0px" });
+secs.forEach(function(s){ if (s) io.observe(s); });
+
+apply();
+</script>
+</body>
+</html>
