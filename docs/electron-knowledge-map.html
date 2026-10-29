@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Electron 知识点地图 · 官方文档校验版</title>
+<title>Electron 知识点地图 · 详细版（主线串联 + 写字楼模型）</title>
 <style>
 :root{
   --bg:#0d1117; --panel:#161b22; --line:#30363d; --fg:#e6edf3; --dim:#8b949e;
   --sel:#34d399; --rej:#f87171; --why:#60a5fa; --flip:#fbbf24; --note:#a78bfa; --eg:#fb923c;
-  --sec:#22d3ee; --dec:#93c5fd;
+  --sec:#22d3ee; --dec:#93c5fd; --step:#f472b6; --link:#f472b6;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -78,6 +78,20 @@ button:active{transform:translateY(1px)}
 .node.k-flip{border-left:3px solid var(--flip); color:#fff5d9; background:#241d10; font-weight:600; max-width:150px}
 .node.k-note{border-left:3px solid var(--note); color:#eee8ff; background:#1b1830; font-weight:600; max-width:150px}
 .node.k-eg{border-left:3px solid var(--eg); color:#ffedd5; background:#241a10; font-weight:600; max-width:150px}
+.node.k-step{border-left:3px solid var(--step); color:#ffe4f3; background:#251322; font-weight:700; max-width:250px}
+.node.k-link{border-left:3px dashed var(--link); color:#f5e6ff; background:#1a1426; font-weight:600; max-width:180px}
+.reflink{
+  display:inline-block; margin-left:7px; padding:0 5px; border-radius:5px; vertical-align:1px;
+  border:1px solid #f472b655; background:#f472b61f; color:#f9a8d4;
+  font-size:10.5px; line-height:15px; cursor:pointer; user-select:none;
+}
+.reflink:hover{background:#f472b633; border-color:#f472b6aa}
+.node.flash{box-shadow:0 0 0 2px #f472b6, 0 0 26px #f472b699; border-color:#f472b6}
+#toast{
+  position:fixed; left:50%; top:66px; transform:translateX(-50%); z-index:60;
+  padding:8px 14px; border-radius:9px; background:#241320; border:1px solid #f472b6aa;
+  color:#ffe4f3; font-size:12.5px; box-shadow:0 6px 24px #0008;
+}
 .node.k-qa{border-left:3px solid var(--sec); font-weight:600; background:#10242c; max-width:290px}
 .node.k-p{
   font-size:12px; line-height:1.5; padding:6px 10px; max-width:318px;
@@ -101,9 +115,10 @@ kbd{background:#1e2833; border:1px solid #3a4552; border-bottom-width:2px; borde
 <body>
 <div id="hud">
   <span class="title">Electron 知识点地图</span>
-  <span class="sub" id="stat">7 大主题 · 官方文档校验版</span>
+  <span class="sub" id="stat">详细版 · 主线串联 + 写字楼模型</span>
   <span class="grow"></span>
   <input id="q" placeholder="搜索…（/ 聚焦，Esc 清空）" autocomplete="off">
+  <button id="b-main">回到主线</button>
   <button id="b-expand">展开全部</button>
   <button id="b-cells">收起细节</button>
   <button id="b-dec">只看大纲</button>
@@ -118,18 +133,74 @@ kbd{background:#1e2833; border:1px solid #3a4552; border-bottom-width:2px; borde
   <span class="chip"><i style="background:var(--dec)"></i>主题</span>
   <span class="chip"><i style="background:var(--why)"></i>要点</span>
   <span class="chip"><i style="background:var(--note)"></i>坑 / 注意</span>
-  <span class="chip"><i style="background:var(--eg)"></i>例子</span>
+  <span class="chip"><i style="background:var(--eg)"></i>例子 · 写字楼</span>
+  <span class="chip"><i style="background:var(--step)"></i>主线站点</span>
+  <span class="chip"><i style="background:var(--link)"></i>↪ 点一下跳到相关主题</span>
 </div>
-<div id="hint"><kbd>/</kbd> 搜索 · <kbd>Esc</kbd> 清空 · <kbd>+</kbd><kbd>-</kbd> 缩放 · 空白处拖动平移 · 点节点折叠</div>
+<div id="hint"><kbd>/</kbd> 搜索 · <kbd>Esc</kbd> 清空 · <kbd>+</kbd><kbd>-</kbd> 缩放 · 空白处拖动平移 · 点节点折叠 · 点 <kbd>↪</kbd> 跳转</div>
 
 <script>
 "use strict";
 
 /* ============ 数据：只覆盖阶段 1-5 ============ */
 const DATA = {
-  t: "Electron 知识点地图\n7 大主题 · 官方文档校验版", k: "root", c: [
+  t: "Electron 知识点地图\n详细版 · 主线串联 + 写字楼模型", k: "root", c: [
+
+  /* ===== ⓪ 主线：把所有抽屉串成一次真实动作 ===== */
+  { t: "⓪ 全链路走一遍（主线 · 10 站）", k: "sec", c: [
+    { t: "这一节怎么用", k: "why", c: [
+      { t: "①-⑧ 是按主题分类的知识点，天然会变成互不相干的抽屉。这一节把它们串成一次真实动作：在工具箱里用「大文件 Base64」处理一个 100MB 文件，从点击到结果落地。", k: "p" },
+      { t: "读法：先顺着 10 个站点走一遍，哪里想不起来 → 点它右边的 ↪ 跳到对应主题细看。全部站点都能自己复述出来，这张图就算过关。", k: "p" } ] },
+
+    { t: "站点 1 · 点开工具卡片", k: "step", ref: "清单即权限", c: [
+      { t: "Renderer 渲染 src/tools/Base64Tool.tsx。它拿到的不是 window.electronAPI，而是一个按 shared/tool-manifest.ts 里 permissions 裁剪过的 ctx。", k: "p" },
+      { t: "关键：没声明 fs:read 的工具，ctx 上根本没有读文件那个函数 —— 调用是 TypeError，不是「被拒绝」。权限的最小化发生在组装阶段，不是运行时拦截。", k: "p" } ] },
+
+    { t: "站点 2 · ctx 是怎么拼出来的", k: "step", ref: "contextBridge 的正确姿势", c: [
+      { t: "src/tools/context-factory.ts 遍历声明的能力名，把 window.electronAPI 上对应的方法挂进 ctx；声明里没有的，返回对象上就不存在这个键。", k: "p" },
+      { t: "为什么在 Renderer 组装：能力是函数，函数过不了结构化克隆。Main 想「替你把 ctx 拼好发过来」在技术上不可能。", k: "p" } ] },
+
+    { t: "站点 3 · 调 preload 暴露的函数", k: "step", ref: "contextBridge 的正确姿势", c: [
+      { t: "ctx.fs.readBig() 真正执行的是 preload 里 contextBridge.exposeInMainWorld 暴露的胖方法。", k: "p" },
+      { t: "页面与 preload 是两个独立 window（contextIsolation:true）；数据是复印并冻结，函数是跨上下文 proxy。", k: "p" } ] },
+
+    { t: "站点 4 · invoke 出发", k: "step", ref: "invoke / handle（请求-响应）", c: [
+      { t: "ipcRenderer.invoke('tool:big-base64:fs:read', 入参) → 返回 Promise。channel 是三段式 tool:{toolId}:{permission}。", k: "p" },
+      { t: "参数走结构化克隆：能过数据，过不了函数和 DOM。", k: "p" } ] },
+
+    { t: "站点 5 · Main 三层校验", k: "step", ref: "身份与入参", c: [
+      { t: "第一层：通道存在性 —— manifest 没声明过的通道，handler 压根不注册，invoke 会永远 pending（不报错、不超时）。", k: "p" },
+      { t: "第二层：event.sender 校验消息来源；第三层：入参类型与大小上限。", k: "p" },
+      { t: "绝不拿入参里的 toolId 判断身份 —— 那是调用方自己写的一张纸条。", k: "p" } ] },
+
+    { t: "站点 6 · 让用户授权选文件", k: "step", ref: "dialog 对话框", c: [
+      { t: "Main 里 dialog.showOpenDialog 拿真实路径，选完直接读。", k: "p" },
+      { t: "通道零入参：Renderer 不能指定路径 —— 攻击面从「校验路径合不合法」直接降成空集。", k: "p" } ] },
+
+    { t: "站点 7 · 流式读 + 背压", k: "step", ref: "大数据传输", c: [
+      { t: "createReadStream({ highWaterMark: 3*1024*1024 }) + for await (const chunk of stream)。", k: "p" },
+      { t: "内存占用 == 一块（约 3MB），与文件大小解耦；这是「指标健康」的直接来源，也是 100MB 不炸内存的原因。", k: "p" } ] },
+
+    { t: "站点 8 · Worker 里编码", k: "step", ref: "重计算去哪里", c: [
+      { t: "分块 postMessage 给 worker_threads 里的 base64-worker.ts；Base64 是纯 CPU 活，留在主线程就是把界面冻住。", k: "p" },
+      { t: "主侧与 Worker 侧都断言 chunk.length % 3 === 0：3 个字节 → 4 个字符，边界不对齐就静默丢数据（Bug-003 丢过 71%）。", k: "p" } ] },
+
+    { t: "站点 9 · 回流与收尾", k: "step", ref: "send / on（单向消息）", c: [
+      { t: "进度：webContents.send 推给 Renderer，节流 100ms；结果：invoke 的 Promise 兑现。", k: "p" },
+      { t: "收尾：finally 里 await worker.terminate()，preload 的 onXxx 返回 unsubscribe 供组件卸载时调用。", k: "p" } ] },
+
+    { t: "站点 10 · 还没解决的那一段", k: "step", ref: "内存权衡", c: [
+      { t: "返回值仍是完整 Base64 字符串：100MB 文件 → 约 133MB 字符串常驻内存，GB 级会撑爆。", k: "p" },
+      { t: "终极方案：边编码边落盘（流式写文件），不把整段结果留在内存里。这是阶段 7 的活。", k: "p" } ] }
+  ]},
 
   { t: "① 进程模型", k: "sec", c: [
+    { t: "边界表：一件事该放哪个进程", k: "dec", ref: "这栋楼的角色表", c: [
+      { t: "Renderer 能碰：DOM / React / Canvas / IndexedDB / Web Worker；碰不到：fs、net、原生对话框、托盘。", k: "p" },
+      { t: "Preload 能碰：electron 模块的桥接能力、注册 IPC 转发；碰不到：任意第三方 npm 包（sandbox 下 require 只认 electron）。", k: "p" },
+      { t: "Main 能碰：全部 Node 与系统能力；唯一禁区是「等」—— 任何同步 IO / 长任务都会冻住所有窗口。", k: "p" },
+      { t: "utilityProcess 能碰：Node 环境跑重活与不可信代码；碰不到 UI。", k: "p" },
+      { t: "一句话口诀：用户看得见的放 Renderer，要动系统的找 Main，要过桥的写 Preload，又重又危险的丢 utilityProcess。", k: "p" } ] },
     { t: "Main 主进程", k: "dec", c: [
       { t: "要点", k: "why", c: [
         { t: "全应用唯一，Node.js 环境，是所有其他进程的父进程", k: "p" },
@@ -169,6 +240,12 @@ const DATA = {
   ]},
 
   { t: "② IPC 通信", k: "sec", c: [
+    { t: "方向表：谁发给谁", k: "dec", ref: "invoke / handle（请求-响应）", c: [
+      { t: "Renderer → Main：ipcRenderer.invoke（要答复）或 ipcRenderer.send（不要答复）。", k: "p" },
+      { t: "Main → Renderer：webContents.send；必须先拿到那个窗口的 webContents 对象，拿错窗口就是发进黑洞。", k: "p" },
+      { t: "Renderer ↔ Renderer：不能直连，要么用 Main 中转，要么用 MessagePort 拉一条专线。", k: "p" },
+      { t: "Main ↔ 子进程：utilityProcess.postMessage / worker_threads 的 parentPort。", k: "p" },
+      { t: "记法：所有箭头只有两种语义 —— 要回话（invoke / Promise）和不要回话（send / on）。选错语义，后面的节流、清理、报错全跟着错。", k: "p" } ] },
     { t: "invoke / handle（请求-响应）", k: "dec", c: [
       { t: "要点", k: "why", c: [
         { t: "Renderer 发 invoke(channel, ...args)，Main 用 ipcMain.handle 接住，返回 Promise", k: "p" },
@@ -211,6 +288,11 @@ const DATA = {
   ]},
 
   { t: "③ 安全", k: "sec", c: [
+    { t: "能力最小化（清单即权限）", k: "dec", ref: "三件套（默认就该全开）", c: [
+      { t: "工具声明自己需要什么能力（permissions: ['fs:read']），组装 ctx 时只挂声明过的；没声明 = 对象上没有这个函数。", k: "p" },
+      { t: "这和「运行时检查参数里有没有越权」是两件事：前者让越权代码写不出来，后者靠拦截 —— 拦截会漏，最小化不会。", k: "p" },
+      { t: "同一个思路在 IPC 层重复一次：manifest 没声明的通道，handler 不注册，请求直接挂在 pending 上（Bug-004 注释掉一个条件 → 所有工具瞬间全能力，且静默成功）。", k: "p" },
+      { t: "审计入口：启动时打印一遍权限表（通道 ↔ 工具 ↔ 能力），改动一目了然。", k: "p" } ] },
     { t: "三件套（默认就该全开）", k: "dec", c: [
       { t: "要点", k: "why", c: [
         { t: "contextIsolation:true（12 起默认）—— preload 与页面两个独立 window", k: "p" },
@@ -339,8 +421,217 @@ const DATA = {
         { t: "更新源配置（app-update.yml）+ 签名校验 + 下载安装，三层各管一段", k: "p" },
         { t: "sha512 只防传坏不防换包；签名才管「执行」那一段", k: "p" } ] }
     ]}
+  ]},
+
+  /* ===== ⑧ 贯穿模型 ===== */
+  { t: "⑧ 一栋写字楼（贯穿模型）", k: "sec", c: [
+    { t: "为什么只用一个模型", k: "why", c: [
+      { t: "12 个互不相干的比喻 = 12 个孤立记忆点，一周后剩一半。一套建筑模型 = 1 个记忆点，其余靠推理：位置、权限、通道、容量。", k: "p" },
+      { t: "回忆时先问一句「这件事发生在这栋楼的哪个位置」，答案往往自己浮出来。", k: "p" } ] },
+    { t: "这栋楼的角色表", k: "dec", c: [
+      { t: "物业中控室 = Main：配电、门禁、监控、电话总机都在这儿；它停电，全楼一起黑。", k: "p" },
+      { t: "各层租户办公室 = Renderer：自己装修（渲染）自己的房间，接电接水必须找物业。", k: "p" },
+      { t: "门口服务面板 = Preload：物业认可的按钮清单，页面只能按按钮，摸不到配电箱。", k: "p" },
+      { t: "面板上的按钮数量 = 权限（permissions）：没这个按钮，你就按不出来 —— 不是按了被拒。", k: "p" },
+      { t: "内线电话 = invoke（要答复）；楼宇广播 = send（不答复）。", k: "p" },
+      { t: "传真机 = 结构化克隆：能传复印件，传不了厨师的手（函数）。", k: "p" },
+      { t: "专用拉线 = MessagePort：物业给两个房间拉条线，之后自己聊，不再占电话。", k: "p" },
+      { t: "隔壁防爆仓库 = utilityProcess：危险活搬出去做，炸了只赔一间。", k: "p" },
+      { t: "传送带 = Stream + 背压：搬家具别一次全塞进电梯（内存）。", k: "p" },
+      { t: "门口告示牌 = Tray：得钉死，否则风（GC）一吹就没。", k: "p" },
+      { t: "前台单子 = dialog：用户填写同意，才拿到真地址（filePaths）。", k: "p" },
+      { t: "打烊流程 = 退出顺序：先挂「已打烊」牌子（isQuitting=true），再拉总闸（app.quit()）。", k: "p" } ] },
+    { t: "四条通用推理", k: "why", c: [
+      { t: "位置推理：越靠近中控室（Main）越贵、越不能堵；越靠租户（Renderer）越自由、越不可信。", k: "p" },
+      { t: "通道推理：跨房间一律走物业（IPC）；要高频双向，先让物业拉专线（MessagePort）。", k: "p" },
+      { t: "权限推理：面板上没按钮 = 做不了，而且不会报「你没权限」，只会 undefined / 永远 pending。", k: "p" },
+      { t: "容量推理：电梯（内存）装不下就走传送带（Stream）；算账的活搬出楼外（Worker）。", k: "p" } ] }
   ]}
 ]};
+
+/* ============ 例子（贯穿模型：一栋写字楼）与串联（跨主题跳转） ============ */
+const MODEL = {
+  "边界表：一件事该放哪个进程": [
+    "模型：先想清楚这件事发生在这栋楼的哪个位置，再决定找谁干。",
+    "对应：用户看得见的（装修）在租户房间，动系统（配电、门禁）在中控室，过桥的（面板）在门口，危险的（危险品）在隔壁仓库。"
+  ],
+  "Main 主进程": [
+    "模型：物业中控室。全楼的配电、门禁、监控、总机都在这儿；它一停电，所有楼层一起黑。",
+    "对应：所有窗口创建与系统调用都从这里发出；你在中控室做一次同步 IO，就是让全楼排队等你。"
+  ],
+  "Renderer 渲染进程": [
+    "模型：一间租出去的办公室。装修风格自己定，但接电接水必须找物业。",
+    "对应：默认没有配电箱钥匙（nodeIntegration:false），也不许自己拉线（sandbox:true），数据只能靠电话（IPC）要。"
+  ],
+  "Preload 预加载脚本": [
+    "模型：钉在每间办公室门口的服务面板 —— 只有物业认可的按钮，没有钥匙孔。",
+    "对应：页面按面板上的按钮（暴露的方法）→ 物业才动；面板自己不许私接外部设备（sandbox 下 require 只认 electron）。"
+  ],
+  "utilityProcess 工具进程": [
+    "模型：隔壁独立的小仓库，租给第三方做危险品实验。",
+    "对应：炸了只赔这一间，主体楼照常营业；用专用对讲机（MessagePort）和楼里通话。"
+  ],
+  "方向表：谁发给谁": [
+    "模型：楼里只有两种沟通 —— 打内线电话（要回话）和听广播（不用回话）。",
+    "对应：选错语义，后面的节流、清理、错误处理都会跟着错。"
+  ],
+  "invoke / handle（请求-响应）": [
+    "模型：内线电话。拨号 → 对面接了 → 给你一个答复。",
+    "对应：只有「有人接」才有答复；号码拨错（channel 两端拼不一致）= 永远嘟嘟嘟，不报错、不超时。"
+  ],
+  "send / on（单向消息）": [
+    "模型：楼宇广播。物业说一句，所有装了喇叭的房间都听见。",
+    "对应：一次调用多次推送（进度条就该用广播）；喇叭装多了不拆，一条广播会被听 N 遍。"
+  ],
+  "结构化克隆": [
+    "模型：传真机。能传文件（数据），传不了实物（函数、人手）。",
+    "对应：每个跨进程参数都是一份复印件，改复印件不影响原件；大对象 = 完整复印一遍，CPU 花在发送方。"
+  ],
+  "MessagePort 端口直连": [
+    "模型：物业给两个房间拉一条专线，之后你俩自己聊，不再占着总机。",
+    "对应：持续双向数据流（大文件分块）走专线；Main 拿到的那一头要先 .start() 才会响。"
+  ],
+  "禁区": [
+    "模型：全楼广播找一个人（sendSync）—— 所有人停下手上的活等你回应。",
+    "对应：同步 IPC、@electron/remote、同步 fs / child_process，本质都是让中控室排队。"
+  ],
+  "能力最小化（清单即权限）": [
+    "模型：每张工牌只开通几扇门，没开的门连把手都没有。",
+    "对应：manifest 声明什么，ctx 上就挂什么；不是「有把手但推不开」，而是根本没有这个函数。"
+  ],
+  "三件套（默认就该全开）": [
+    "模型：三道门 —— 门禁、访客登记、随身物品检查。少一道，剩下的全靠运气。",
+    "对应：contextIsolation / nodeIntegration:false / sandbox；为了省事放宽一次，等于钥匙插在门上还贴了张纸条。"
+  ],
+  "contextBridge 的正确姿势": [
+    "模型：面板只露「叫保洁」「报修」两个按钮，绝不把配电间钥匙挂在墙上。",
+    "对应：每个 IPC 消息暴露一个专用方法；直接 expose ipcRenderer，就是把整串钥匙挂墙上。"
+  ],
+  "外链与新窗口": [
+    "模型：有人在楼里贴了张「点击领取」的纸条，指向楼外的小巷。",
+    "对应：setWindowOpenHandler 默认 deny；确认安全才交给系统浏览器（shell.openExternal），而它接用户可控 URL 可能变成执行命令。"
+  ],
+  "身份与入参": [
+    "模型：门禁刷卡（系统发的工牌）vs 你自己说「我是老板」。",
+    "对应：event.sender 是闸机记录；入参里的 toolId 只是对方嘴上的一句话。"
+  ],
+  "创建窗口": [
+    "模型：开一间新房 —— 先定装修标准和安全等级，再决定钥匙给谁。",
+    "对应：preload 与三件套写在 webPreferences；dev 走 loadURL、prod 走 loadFile，用 app.isPackaged 分叉，别用 NODE_ENV。"
+  ],
+  "关闭链路": [
+    "模型：打烊流程 —— 先挂「已打烊」牌子，再拉闸；牌子挂晚了，保安会拦你。",
+    "对应：isQuitting=true 必须先于 app.quit()；close 可以拦，closed 时房子已经拆了。"
+  ],
+  "三种退出方式": [
+    "模型：正常下班 / 拉总闸 / 直接砸墙。",
+    "对应：app.quit() 优雅（发 before-quit、will-quit）；app.exit() 拉闸（都不发）；win.destroy() 砸墙（不发 close，但发 closed）。"
+  ],
+  "Tray 托盘": [
+    "模型：门口那块告示牌 —— 你得把它钉死在墙上。",
+    "对应：Tray 用模块级变量持有；放在局部变量里就像没拴绳的氢气球，函数一结束就被 GC 收走，不报错、不崩溃。"
+  ],
+  "dialog 对话框": [
+    "模型：前台递出来的单子，填完给你一张回执。",
+    "对应：返回 { canceled, filePaths }；传父窗口变模态；回执里的路径才是真地址，别信调用方给的 path。"
+  ],
+  "shell": [
+    "模型：物业替你跑腿 —— 送到楼外（外部浏览器）、指给你看放在哪（文件管理器）、扔进垃圾站（回收站）。",
+    "对应：openExternal 前三思：URL 可控就等于拿你的系统去开门。"
+  ],
+  "globalShortcut 全局快捷键": [
+    "模型：全楼的急停按钮，你不在楼里也能按到。",
+    "对应：应用不聚焦也响应；will-quit 里 unregisterAll，否则按键被长期占用。"
+  ],
+  "app.getPath 拿系统路径": [
+    "模型：别自己画地图说「仓库在 501」，去问物业要真地址。",
+    "对应：userData / crashDumps / logs 都用 app.getPath 拿；手写 join(userData,'crashes') 就是个假地址（Bug-007）。"
+  ],
+  "Notification / clipboard / Menu": [
+    "模型：楼里的公告栏、留言板、楼层导视牌。",
+    "对应：都是中控室（Main）的能力，租户想要就开一条通道。"
+  ],
+  "主进程红线": [
+    "模型：中控室不许排队。",
+    "对应：任何「等」的东西都不该发生在主线程上 —— 它一停，全楼冻结。"
+  ],
+  "重计算去哪里": [
+    "模型：算账的活搬到后厨，别在大堂当场算。",
+    "对应：worker_threads（Node 侧）/ Web Worker（页面侧）/ utilityProcess（要隔离）；await 不会把 CPU 活变轻，只是等的人不堵着。"
+  ],
+  "大数据传输": [
+    "模型：搬家具走传送带，别一次性全堆进电梯。",
+    "对应：背压 + 分块 + 进度节流；跨进程的大对象仍是一次完整复印。"
+  ],
+  "内存权衡": [
+    "模型：房间锁门但不退租 —— 下次进来还是热的；退租省钱，但重新签合同要等。",
+    "对应：hide 常驻 50-100MB/窗口换秒开；destroy 释放内存但要重建，按「重开频率 × 内存压力」选。"
+  ],
+  "工具链": [
+    "模型：装修队和材料清单，版本必须钉死。",
+    "对应：electron-builder / Forge 二选一 + lockfile；没有 lockfile 的工具链会自己漂移（Bug-010）。"
+  ],
+  "dev ≠ prod": [
+    "模型：样板间里能用的插线板，交房那天不一定还在。",
+    "对应：dev 的 --no-sandbox 不会进打包产物（Bug-005）；用 app.isPackaged 分叉，并单独验一遍打包版。"
+  ],
+  "自动更新三件套": [
+    "模型：找对门牌（更新源）+ 送钥匙的快递（HTTPS）+ 换锁芯（签名）。",
+    "对应：sha512 只防送坏，签名才管「能不能执行」；publisherName 没配，验签读不到就 return null 直接跳过。"
+  ]
+};
+
+const LINK = {
+  "边界表：一件事该放哪个进程": [["↪ ⑧ 这栋楼的角色表", "这栋楼的角色表"], ["↪ ⑥ 主进程红线", "主进程红线"]],
+  "Main 主进程": [["↪ ⑥ 主进程红线", "主进程红线"], ["↪ ⑧ 角色表", "这栋楼的角色表"]],
+  "Renderer 渲染进程": [["↪ ③ 三件套", "三件套"]],
+  "Preload 预加载脚本": [["↪ ③ contextBridge", "contextBridge 的正确姿势"]],
+  "utilityProcess 工具进程": [["↪ ⑥ 重计算去哪里", "重计算去哪里"]],
+  "方向表：谁发给谁": [["↪ ② invoke / handle", "invoke / handle"], ["↪ ② send / on", "send / on"]],
+  "invoke / handle（请求-响应）": [["↪ ③ 入参为什么不可信", "身份与入参"], ["↪ ② 单向消息对照", "send / on"]],
+  "send / on（单向消息）": [["↪ ⑥ 进度为什么要节流", "大数据传输"]],
+  "结构化克隆": [["↪ ⑥ 大数据传输", "大数据传输"], ["↪ ⑧ 传真机", "这栋楼的角色表"]],
+  "MessagePort 端口直连": [["↪ ① utilityProcess", "utilityProcess 工具进程"]],
+  "禁区": [["↪ ⑥ 主进程红线", "主进程红线"]],
+  "能力最小化（清单即权限）": [["↪ ⓪ 站点 1", "站点 1"], ["↪ ③ 三件套", "三件套"]],
+  "三件套（默认就该全开）": [["↪ ③ contextBridge", "contextBridge 的正确姿势"], ["↪ ② 禁区", "禁区"]],
+  "contextBridge 的正确姿势": [["↪ ③ 能力最小化", "清单即权限"]],
+  "外链与新窗口": [["↪ ③ shell 的风险", "shell"]],
+  "身份与入参": [["↪ ② invoke", "invoke / handle"]],
+  "创建窗口": [["↪ ⑦ dev ≠ prod", "dev ≠ prod"]],
+  "关闭链路": [["↪ ⑤ Tray 持有", "Tray 托盘"], ["↪ ④ 三种退出", "三种退出方式"]],
+  "三种退出方式": [["↪ ④ 关闭链路", "关闭链路"]],
+  "Tray 托盘": [["↪ ④ 退出顺序", "关闭链路"]],
+  "dialog 对话框": [["↪ ⓪ 站点 6", "站点 6"], ["↪ ② invoke", "invoke / handle"]],
+  "shell": [["↪ ③ 外链与新窗口", "外链与新窗口"]],
+  "globalShortcut 全局快捷键": [["↪ ④ 三种退出", "三种退出方式"]],
+  "app.getPath 拿系统路径": [["↪ ⑦ 工具链", "工具链"]],
+  "主进程红线": [["↪ ② 禁区", "禁区"], ["↪ ⑥ 重计算去哪里", "重计算去哪里"]],
+  "重计算去哪里": [["↪ ① utilityProcess", "utilityProcess 工具进程"]],
+  "大数据传输": [["↪ ② 结构化克隆", "结构化克隆"], ["↪ ⓪ 站点 7", "站点 7"]],
+  "内存权衡": [["↪ ⓪ 站点 10", "站点 10"]],
+  "工具链": [["↪ ⑦ dev ≠ prod", "dev ≠ prod"]],
+  "dev ≠ prod": [["↪ ⑦ 自动更新", "自动更新三件套"]],
+  "自动更新三件套": [["↪ ⑦ dev ≠ prod", "dev ≠ prod"]]
+};
+
+(function enrich() {
+  (function walk(n) {
+    if (n.k === "dec") {
+      const eg = MODEL[n.t];
+      if (eg) {
+        n.c = n.c || [];
+        n.c.push({ t: "例子 · 写字楼", k: "eg", c: eg.map(s => ({ t: s, k: "p" })) });
+      }
+      const links = LINK[n.t];
+      if (links) {
+        n.c = n.c || [];
+        n.c.push({ t: "↪ 串联", k: "link", c: links.map(pair => ({ t: pair[0], k: "p", ref: pair[1] })) });
+      }
+    }
+    if (n.c) n.c.forEach(walk);
+  })(DATA);
+})();
 
 /* ============ 布局引擎 ============ */
 const vp = document.getElementById('vp');
@@ -356,7 +647,7 @@ let keepSet = new Set();
 let zoom = 1;
 let bounds = { w: 0, h: 0 };
 
-const cellKinds = new Set(['sel','rej','why','flip','note','eg']);
+const cellKinds = new Set(['sel','rej','why','flip','note','eg','step','link']);
 const decKinds = new Set(['dec']);
 
 function visibleTree() {
@@ -391,6 +682,14 @@ function build() {
     for (let i = 1; i < parts.length; i++) {
       el.appendChild(document.createElement('br'));
       el.appendChild(document.createTextNode(parts[i]));
+    }
+    if (n.ref) {
+      const a = document.createElement('span');
+      a.className = 'reflink';
+      a.textContent = '↪';
+      a.title = '跳到：' + n.ref;
+      a.addEventListener('click', ev => { ev.stopPropagation(); jumpTo(n.ref); });
+      el.appendChild(a);
     }
     if (hasKids) {
       el.addEventListener('click', () => {
@@ -435,7 +734,7 @@ function build() {
   const colorOf = k => ({
     root:'#22d3ee', sec:'#22d3ee', dec:'#93c5fd',
     sel:'#34d399', rej:'#f87171', why:'#60a5fa', flip:'#fbbf24',
-    note:'#a78bfa', eg:'#fb923c', qa:'#22d3ee', p:'#3c4858'
+    note:'#a78bfa', eg:'#fb923c', step:'#f472b6', link:'#f472b6', qa:'#22d3ee', p:'#3c4858'
   })[k] || '#3c4858';
 
   for (const n of nodes) {
@@ -457,7 +756,7 @@ function build() {
   const decCount = nodes.filter(n => n.k === 'dec').length;
   const state = qEl.value.trim() ? ` · 命中 ${hitSet.size}` + (hitSet.size ? '' : '（无结果）') : '';
   document.getElementById('stat').textContent =
-    `7 大主题 · ${decCount} 个主题 · 可见 ${nodes.length} 节点 · 官方文档校验版` + state;
+    `⓪-⑧ 九大主题 · ${decCount} 个知识点 · 可见 ${nodes.length} 节点 · 官方文档校验版` + state;
 }
 
 function applyZoom() {
@@ -484,6 +783,50 @@ function onlyDecisions() {
   collapsed.clear();
   (function walk(n) { if (n.c) { if (cellKinds.has(n.k) || decKinds.has(n.k)) collapsed.add(n); n.c.forEach(walk); } })(DATA);
   build();
+}
+
+/* ===== 跨主题跳转：找节点 → 展开祖先 → 高亮 → 滚到眼前 ===== */
+function findPath(key) {
+  const stack = [];
+  let found = null;
+  (function dfs(n) {
+    if (found) return;
+    stack.push(n);
+    if (String(n.t).indexOf(key) >= 0) { found = stack.slice(); return; }
+    if (n.c) for (const k of n.c) { dfs(k); if (found) return; }
+    stack.pop();
+  })(DATA);
+  return found;
+}
+
+let toastEl = null, toastTimer = 0;
+function toast(msg) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.id = 'toast';
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent = msg;
+  toastEl.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { if (toastEl) toastEl.style.display = 'none'; }, 1800);
+}
+
+function jumpTo(key) {
+  const path = findPath(key);
+  if (!path) { toast('图里没有这个节点：' + key); return; }
+  for (let i = 0; i < path.length - 1; i++) collapsed.delete(path[i]);
+  const target = path[path.length - 1];
+  hitSet = new Set([target]);
+  keepSet = new Set(path.slice(0, -1));
+  collapsed.delete(target);
+  build();
+  if (!target.el) return;
+  target.el.classList.add('flash');
+  setTimeout(() => { if (target.el) target.el.classList.remove('flash'); }, 1800);
+  const r = target.el.getBoundingClientRect(), b = vp.getBoundingClientRect();
+  vp.scrollLeft += r.left - b.left - vp.clientWidth / 3;
+  vp.scrollTop += r.top - b.top - vp.clientHeight / 2.4;
 }
 
 /* 搜索 */
@@ -534,6 +877,7 @@ vp.addEventListener('wheel', e => {
   applyZoom();
 }, { passive: false });
 
+document.getElementById('b-main').onclick = () => { qEl.value = ''; hitSet = new Set(); keepSet = new Set(); jumpTo('全链路走一遍'); };
 document.getElementById('b-expand').onclick = expandAll;
 document.getElementById('b-cells').onclick = onlyCells;
 document.getElementById('b-dec').onclick = onlyDecisions;
@@ -550,7 +894,7 @@ window.addEventListener('keydown', e => {
 });
 
 try {
-  build();
+  onlyCells();   // 默认收起细节：先看骨架（9 大区 + 33 个知识点 + 主线站点），点哪个开哪个
   fit();
 } catch (err) {
   const box = document.createElement('pre');

@@ -1233,8 +1233,57 @@ const text = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
 
 ---
 
-## 易错点(不是 Bug,但会浪费你半天)
+### Bug-015: 防白屏机制盯着一个不可靠的信号 —— `ready-to-show` 比内容早到 130ms
 
+**日期**:2026-10-28
+**类型**:生命周期 —— 事件语义与直觉不符,导致"修了但没修"
+
+**现象**:阶段 7 按教科书写了 `show: false` + `ready-to-show` → `win.show()`,
+以为这样就不会白屏。打上埋点之后发现:**窗口显示出来的那 130ms 里,`#root` 是空的。**
+
+**定位过程**:加一个"React 真画完了"的埋点(main 侧三处 + renderer 侧两层 rAF),
+用同一份日志的时间戳对比:
+
+```
+[18:06:33.040] [perf] ready-to-show(可安全显示) +1103.9ms
+[18:06:33.164] [renderer] [perf] renderer 首帧完成     ← 晚 124ms
+```
+
+三次热启动稳定复现:124ms / 140ms / 127ms。**不是抖动,是系统性偏移。**
+
+**根本原因**:两层语义差。
+1. `ready-to-show` 的含义是"页面**可以**渲染出第一帧了"。而 body 里只有一个空的
+   `<div id="root">` 时,也完全"可以渲染" —— 这个事件不等内容,只等排版引擎就绪。
+2. 更深一层:`createRoot().render()` 是**异步调度**的。调用返回时 React 可能一个
+   DOM 都还没建;真正提交到屏幕还要经过 scheduler → commit → 合成器 → 下一帧。
+   所以 `dom-ready`(DOMContentLoaded)和 `ready-to-show` 几乎同一瞬间(实测只差
+   2–5ms),而"React 首帧"要再等一两帧。
+
+**修复方案**(本轮做的是感知层,不是时序层):
+- 新建 `shared/theme.ts` 的 `APP_BACKGROUND`,Main 用它设
+  `BrowserWindow.backgroundColor` —— 原生窗口底色默认是**纯白**,深色应用启动时
+  会先闪一下白。让原生底色 = 页面底色,那 130ms 就从"白屏"变成"一块深色"。
+- Renderer 用同一个常量注入 CSS 变量 `--app-bg`,`body` 引用它。两层同源,
+  改颜色只改一处。
+
+**为什么这个修复有效**:人眼对"亮→暗"的突变极度敏感,对"慢 130ms"反而宽容。
+把空窗期的颜色抹平,等于把那 130ms 从感知里删掉 —— **但耗时一秒都没减少**。
+
+**如何避免再次出现**:
+- 任何"我以为它等于 X"的事件,都要用一个**独立埋点**去验证,而不是靠文档措辞
+- 判断"用户能不能用"的标准是**内容可见**,不是**窗口可见**;这两件事在 Electron
+  里由不同事件负责,天然有间隙
+
+**学习价值**:
+- 这是本项目第一个"**代码完全按最佳实践写,但行为仍然是错的**"的案例。
+  `show:false` + `ready-to-show` 是被无数文章推荐的写法,它在"页面很轻"时确实够用;
+  一旦首屏要跑框架挂载,那点间隙就会露出来。**最佳实践是某个条件下的结论,不是定律。**
+- 反过来说:如果没有埋点,这个 Bug **永远不会被发现** —— 用户只会觉得"启动时闪了一下",
+  说不清是什么。**这类缺陷只能靠测量抓,不能靠 review 抓。**
+
+---
+
+## 易错点(不是 Bug,但会浪费你半天)
 ### E-001: 第三方库的错误提示会把你带偏
 
 **场景**:本地更新源目录配错了,客户端拿到 404。electron-updater 报:
@@ -1261,3 +1310,43 @@ Due to security reasons, actual status maybe not reported, but 404.
 一个静态文件服务,在没有 `latest.yml` 的目录上跑起来,表现是:端口在听、HTTP 200/404 有响应、进程不报错 —— 一切"正常",但客户端稳定失败。
 
 修法是把检查前移到**启动的第一秒**:项目里的 `scripts/dev-update-server.mjs` 现在会在启动时自检 `latest.yml` 是否存在、`latest.yml` 里提到的文件名是否真的在目录里,不满足就立刻打印 ⚠ 并说明当前根目录。这与 Bug-008 是同一条原则。
+
+### E-003: 类型检查的命令顺序也会影响结果(`TS6305` 不是代码错误)
+
+**场景**:阶段 7 新建了 `shared/theme.ts`(Main 与 Renderer 共用),然后跑了:
+
+```
+tsc -p tsconfig.node.json --noEmit
+tsc -p tsconfig.json --noEmit
+```
+
+第二条报错:
+
+```
+error TS6305: Output file 'dist-electron/shared/theme.d.ts' has not been built
+       from source file 'shared/theme.ts'.
+  The file is in the program because: Matched by include pattern 'shared' in 'tsconfig.json'
+```
+
+**为什么是误导**:报错读起来像"源码和产物不一致",很容易去怀疑新文件写错了、或者
+`include` 配错了。实际代码一个字都没问题。
+
+**真实原因**:`tsconfig.json` 里用了 **project references**:
+
+```json
+"references": [{ "path": "./tsconfig.node.json" }]
+```
+
+project references 要求被引用的项目**真的产出过 `.d.ts`**。而第一条命令带了
+`--noEmit` → 什么都没产出 → 引用链断开 → 第二条找不到 `shared/theme.d.ts`。
+
+**正确顺序**:
+
+```powershell
+node node_modules\typescript\bin\tsc -p tsconfig.node.json      # 先 emit
+node node_modules\typescript\bin\tsc -p tsconfig.json --noEmit  # 再检查 renderer
+```
+
+**通用规律**:`--noEmit` 是个**会改变项目间依赖关系**的开关,不只是"少写文件"。
+在有 references 的工程里,被引用的那个项目**必须 emit**。要么按上面这个顺序,
+要么统一用 `tsc -b`(build 模式,它自己会处理顺序和增量)。
