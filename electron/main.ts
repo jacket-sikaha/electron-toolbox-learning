@@ -25,6 +25,10 @@ import os from "node:os";
 // 阶段 5:Main 侧 import TOOL_MANIFEST —— 权限声明从「实现细节」变成「可被程序查询的元数据」
 import { TOOL_MANIFEST, getToolsUsingPermission } from "../shared/tool-manifest";
 
+// 阶段 7:应用底色。Main 用它设 BrowserWindow 的原生底色,
+// Renderer 用同一个常量注入 CSS 变量 —— 见 shared/theme.ts 里的说明。
+import { APP_BACKGROUND } from "../shared/theme";
+
 // 阶段 6-3:日志 + 崩溃报告
 // initMainLogger 内部会调用 crashReporter.start(),必须在 app.whenReady() 之前调用,
 // 因为 crashReporter 需要在 Chromium 初始化最早期注册才能捕获 crash。
@@ -49,6 +53,22 @@ import {
 
 // 初始化日志 —— 必须在 app ready 之前(crashReporter.start 早期注册)
 initMainLogger();
+
+// ── 阶段 7:启动耗时的基准零点 ──────────────────────────────────
+// process.getCreationTime() 拿的是**进程被创建**的时刻,比这个文件里任何一行
+// JS 都早。为什么不自己 Date.now() 记一个 T0?因为那时我们的代码才开始跑,
+// 前面 Electron 自己的初始化(几百毫秒)会被漏掉。
+// 返回值可能是 undefined(平台不支持),所以兜底成 Date.now()。
+const PROCESS_START = process.getCreationTime() ?? Date.now();
+
+/**
+ * 打一个启动耗时点。输出形如:`[perf] whenReady +412ms`
+ * 单位是「进程创建至今的毫秒数」,所以任意两点相减就是那一段的耗时。
+ */
+export function perfMark(label: string) {
+  const elapsed = Date.now() - PROCESS_START;
+  log.info(`[perf] ${label} +${elapsed}ms`);
+}
 
 // 阶段 6-4:Windows 上系统通知(Notification)必须有 AppUserModelID 才能正常弹出,
 // 而且它应当尽早设置。值必须与 package.json 的 build.appId 保持一致 ——
@@ -153,6 +173,16 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
+    // 阶段 7:先隐藏,等页面画出第一帧再显示。
+    // 不加这一行时 show 默认 true —— 窗口创建即可见、内容后到,
+    // 用户会先看到一个白窗口再冒内容,这就是「白屏闪」。
+    show: false,
+    // 阶段 7:窗口的原生底色。
+    // 只做 show:false + ready-to-show 是不够的:测出来 ready-to-show 比
+    // React 首帧还早 124–140ms,这期间窗口里只有原生底色(默认纯白)。
+    // 深色应用闪一下白,比慢 130ms 刺眼得多 —— 所以让原生底色 = 页面底色,
+    // 那 130ms 用户看到的就是一块连续的深色。
+    backgroundColor: APP_BACKGROUND,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -162,6 +192,50 @@ function createWindow() {
 
   // 阶段 3:把窗口引用存到模块级变量(见关键设计 2.2)
   mainWindow = win;
+
+  // ── 阶段 7:防白屏 + 启动耗时埋点 ──────────────────────────────
+  // ready-to-show 的语义:页面的第一帧已经绘制完成,**但窗口仍是隐藏的**
+  // (因为上面写了 show:false)。所以只有在这里 show(),才同时满足
+  // ①对用户可见 ②内容已经在了 —— 这两件事都成立的时刻才是「用户能用」。
+  win.once("ready-to-show", () => {
+    perfMark("ready-to-show(可安全显示)");
+    win.show();
+  });
+
+  // 兜底:万一 ready-to-show 因为某个加载错误永远不触发,窗口就永远不显示。
+  // 这和 Bug-008 是同一条原则 —— 允许出问题,不允许出了问题用户看到一个空的屏幕。
+  setTimeout(() => {
+    if (!win.isDestroyed() && !win.isVisible()) {
+      perfMark("兜底显示(ready-to-show 未在 3s 内触发)");
+      log.warn("[perf] ready-to-show 3s 内未触发,已兜底 show()");
+      win.show();
+    }
+  }, 3000);
+
+  // ── 阶段 7:把「创建窗口 → 首帧」这 500ms 切成三段 ──────────────
+  // 只打 ready-to-show 一个点,只知道总耗时,不知道该优化谁。这里按页面
+  // 生命周期的三个真实分界再加两个点:
+  //
+  //   whenReady ──①──→ did-start-loading ──②──→ dom-ready ──③──→ ready-to-show
+  //
+  // ① 创建 BrowserWindow + 发起导航(主进程的活,基本恒定)
+  // ② 下载并解析 HTML、执行 JS bundle(DOMContentLoaded 的时刻)
+  // ③ React 挂载 + 样式计算 + 首帧绘制(渲染进程的活,通常最该优化)
+  win.webContents.once("did-start-loading", () => {
+    perfMark("did-start-loading(开始导航)");
+  });
+
+  // dom-ready 等价于 Renderer 里的 DOMContentLoaded:DOM 树建完、同步脚本执行完,
+  // 但图片/样式可能还没加载好。它和 ready-to-show 的关键区别是
+  // 「DOM 有没有」vs「像素有没有」—— 后者才是用户真正看见的东西。
+  win.webContents.once("dom-ready", () => {
+    perfMark("dom-ready(DOM 就绪)");
+  });
+
+  // 页面资源全部加载完(图片等也包括),比 ready-to-show 更晚
+  win.webContents.once("did-finish-load", () => {
+    perfMark("did-finish-load");
+  });
 
   // 关键设计 3.1:托盘应用的窗口关闭拦截 —— 阶段 3 核心
   //
@@ -811,6 +885,7 @@ function rebuildTrayMenu(): void {
 // 在 app ready 之前调用 new BrowserWindow() 会抛错:
 //   Error: Cannot create BrowserWindow before app is ready
 app.whenReady().then(() => {
+  perfMark("whenReady");
   // 关键设计 8.1:IPC handler 必须在 app ready 后注册
   // - 在 ready 之前调 ipcMain.handle 会抛错(虽然文档没明说,但行为不可预期)
   // - 而且 dialog 等 API 也必须 ready 后才能用

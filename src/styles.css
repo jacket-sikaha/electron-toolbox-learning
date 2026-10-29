@@ -7,7 +7,9 @@
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  background: #1e1e1e;
+  /* 阶段 7:底色来自 shared/theme.ts 的 APP_BACKGROUND,由 src/main.tsx 注入。
+     不在这里写死 —— 否则改主题要同时改 Main 和 CSS 两份,必然漏一处。 */
+  background: var(--app-bg);
   color: #d4d4d4;
 }
 
