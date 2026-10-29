@@ -577,3 +577,139 @@ export const TOOL_COMPONENTS: Record<string, React.ComponentType> = { ... }
 - 开放第三方插件:A→B 迁移(运行时加载)+ 沙箱隔离 + 权限弹窗授权 + 签名校验;permissions 从「声明」升级为「运行时强制」
 - Main handler 按能力重组命名空间(`ctx:fs:*` / `ctx:sys:*`),引入统一校验中间件而非逐个手写
 - 跨模块通信 → 事件总线(V4 架构演进)
+
+---
+
+## 复盘:阶段 6 工程化与发布
+
+> 阶段 6 的复盘此前一直空着(6-5 测试被用户决定跳过)。补在这里,压缩记录。
+
+### 核心机制
+
+| 机制 | 要点 |
+|---|---|
+| 打包产物结构 | `electron-builder` 把 `dist/**` + `dist-electron/**` 打进 `app.asar`。asar 是归档不是压缩,读取时整块映射,所以**路径写法从"项目根目录"变成"app.getAppPath()"** |
+| dev / prod 双形态 | dev 用 `loadURL("http://localhost:5173")` 走 HMR;prod 用 `loadFile()` 读 asar 内 `dist/index.html`。两者**不是同一份运行环境**,任何只在 dev 验证过的结论都不可信 |
+| 日志落盘 | `electron-log` 的 `transports.file` + 显式 `resolvePathFn`。写失败它会 `emit("error")` 然后**什么也不做** —— 必须自己挂 error 监听 + 事后 `existsSync` 核对 |
+| 崩溃报告 | `crashReporter.start()` 必须在 `app.whenReady()` 之前;`crashDumps` 是 Crashpad 的**数据库根目录**(里面有 `reports/`、`pending/`),不是"存 dmp 的文件夹" |
+| 自动更新四段 | 检查(`latest.yml`)→ 下载(`files[].sha512` 校验)→ 退出时安装(`autoInstallOnAppQuit`)→ 下次启动告知(`update-applied` 痕迹) |
+| 更新清单 | `latest.yml` 的消费者是**代码不是人**:必需 `version` / `files[]{url,sha512,size}` / `path` / `releaseDate` |
+| 告知四点 | A 下载完成 · B 退出前询问 · C 下次启动告知已更新 · D 托盘常驻标记。四点是**四条不同的退出路径**,少一个就有一条路径上的用户不知情 |
+
+### 为什么这样设计
+
+1. **必须自己验落盘,不能信库的返回值** —— electron-log 写文件用 `writeFileSync` 包 try/catch,失败只 `emit("error")`。没有监听者时异常被彻底吞掉,应用"看起来一切正常"。Bug-008 就是这样静默了整整一个阶段
+2. **`app.getName()` 不是 `productName`** —— 只配了 `build.productName`、没配顶层 `productName` 时,`userData` 目录名取的是 `package.json` 的 `name`。猜路径必错,只能读 `app.getPath()`
+3. **sha512 防的是"损坏",不是"篡改"** —— 哈希在同目录的 `latest.yml` 里。能改 `latest.yml` 的人能同时改哈希。真正的来源可信只有 HTTPS + 代码签名(以及 macOS 的公证)
+4. **`allowPrerelease = true` 会把 `allowDowngrade` 自动改回 true** —— 任何"关闭降级"的防线都必须在设置完 prerelease 之后重新设一遍
+5. **dev 下 `checkForUpdates()` 是空操作(T.同 obj)** —— 内部闸门 `if (!app.isPackaged && !forceDevUpdateConfig) return false`,而且它 `resolve(null)` 不 reject。所以"点了没反应"不是 UI 问题
+
+### AI 可写哪些(boilerplate)
+
+- `electron-builder` 配置块(nsis / files / publish 字段)
+- 托盘菜单构建、状态机与状态→菜单的映射
+- 日志模块的预检/回退/错误监听骨架
+- 本地更新源的静态文件服务器
+
+### 必须掌握哪些(架构判断)
+
+- **为什么"写成功了"必须自己确认** —— 静默失败是这一阶段的主线(Bug-008 / Bug-011 / Bug-013 全是同一类)
+- **dev 与 prod 为什么必须分别验证** —— 加载方式、路径基准、`app.isPackaged`、更新闸门、依赖条件解析(browser 字段)全都不同
+- **自动更新的信任边界在哪** —— 谁控制更新源 URL,谁就拥有所有用户机器上的代码执行权
+- **版本号是协议不是名字** —— 撞车会导致 `update-available` 永不触发,且报错信息极具误导性
+
+### 3 个易错 Bug
+
+1. **Bug-008 日志静默失败(实战)** —— `%APPDATA%` 写入 EPERM,electron-log 吞掉异常。应用"活着、没日志、没报错"。修法不是"换个路径",而是**允许写不进去,但不允许不吭声**:预检 → 回退 → 大声报错 → 事后核对
+2. **Bug-009 `electron-log/renderer` 进了 Main 进程** —— `package.json` 的 `exports` 里有 `"browser"` 条件,Vite 默认 `resolve.conditions` 含 `browser`,于是 `import log from "electron-log"` 在 Main 里拿到的是 Renderer 实现 → `log.transports` 为 undefined → `TypeError: Cannot set properties of undefined`。修法:显式 `import log from "electron-log/main"`
+3. **Bug-012 版本号撞车** —— `package.json` 已经是 0.1.1,更新源也是 0.1.1,日志只说 `not available (latest version: 0.1.1, downgrade is disallowed)`。真因是"两边一样",报错却指向"降级"
+
+### 1 个性能风险
+
+- **更新包全量下载** —— 78 MB 的 NSIS 安装包每次都整包下载。electron-builder 已生成 `.blockmap`(差分基础),但 `generic` 源 + 默认配置下走的是全量。规模上去后必须换到支持差分下载的 provider,否则每次更新都是一次带宽峰值
+
+### 1 个安全风险
+
+- **自动更新通道 = 远程代码执行通道** —— 攻击者只要能让客户端请求到他的 `latest.yml`,就能让全体用户装上他的安装器;而"app 自己发起"的安装行为杀软通常不拦、用户完全无感。sha512 只保证"包没坏",不保证"包是我的"。真正的防线是 HTTPS + 代码签名(代价:未签名会吃 SmartScreen 警告)
+
+### 1 个面试题
+
+> 「你的 Electron 应用要自动更新。用户反馈"点了检查更新没反应",你怎么查?」
+>
+> 答题要点:① 先分清"没请求"还是"请求失败" —— 看 `main.log` 有没有 `checking-for-update` ② 常见静默点:`isUpdaterActive` 闸门未过(dev 且 `forceDevUpdateConfig` 未设,内部 `resolve(null)` 不 reject)③ 更新源 404/端口未监听 → `ERR_CONNECTION_REFUSED` ④ 版本号撞车 → `not available` 且报错指向 downgrade 具有误导性 ⑤ `autoDownload=false` 时不会有下载日志,是设计不是失败 ⑥ 结论必须落到日志行,不能落到"再点一次试试"
+
+### 规模扩大 10 倍
+
+- 更新必须分渠道(稳定/测试)+ 灰度比例,而不是所有客户端看同一份 `latest.yml`
+- 全量 → 差分(`.blockmap` + 支持 range 的源),否则每次发版都是带宽峰值
+- 多平台(win/mac/linux)各自的签名与公证流水线,CI 内完成而不是手工
+- 日志需要轮转与采样上限,否则长期运行的应用会把磁盘写满
+
+---
+
+## 复盘:阶段 7 性能与架构演进
+
+### 核心机制
+
+| 机制 | 要点 |
+|---|---|
+| 四段埋点 | `whenReady` → `did-start-loading` → `dom-ready` → `ready-to-show` → Renderer 首帧。**先用 3 个点把"总耗时"切成 4 段**,瓶颈立刻现形 |
+| 测量环境必须标注 | 同一应用:dev 首帧 2948ms / 打包冷启 1786ms / 打包热启 ~1150ms。差出来的 ~1.8s 全是 dev server 的「按需转换 + 每模块一请求」成本,生产里不存在 |
+| 感知优化 ≠ 耗时优化 | 「底色同源」(原生窗口底色 + 页面 CSS 底色都取同一个值)把 130ms 白屏变成深色空窗。**总耗时一秒没减** |
+| 天花板计算 | 拆包前先算:React+ReactDOM 生产版 135.4 KB,占旧首包 88.8% ⇒ 拆工具的上限就是 11.2%。先算上限,再决定值不值得做 |
+| 按需拆包 | `React.lazy(() => import())` + `Suspense` + `ErrorBoundary`。首包 152.5 → 145.04 KB(−4.9%),耗时不变(预期内) |
+| 懒加载引入新失败面 | 静态 import 时"chunk 读不到"根本不存在;懒加载凭空造出来了 ⇒ 必须配错误边界 + 构建期守卫 |
+| `file://` 下的动态 import | 生产用 `loadFile()`,origin 为 `null`。静态 `<script type="module">` 能跑,**动态 import 走的是模块加载器另一条路径**,必须实测 |
+
+### 为什么这样设计
+
+1. **不改测量粒度就不知道改谁** —— 从"启动慢"到"② 段 400ms 占大头",只加了 3 个埋点。优化前找不到目标,几乎总是测量粒度不够,而不是没想到办法
+2. **必须做 dev / 打包对照才能定基线** —— 拿 dev 数字当基线,后面会花大力气优化一个生产里不存在的问题
+3. **一次只改一件事,并诚实地记录"没变快"** —— 底色同源那次必须记为「感知优化」。否则一个月后回看,会误以为启动已经优化过一轮,从而不再去找真正的 400ms
+4. **区间不稳定的事件不能当开关用** —— `ready-to-show → React 首帧` 实测 124/140/127ms 与 25/113ms,同一份代码差异巨大且无规律。只能用来诊断,不能用来做逻辑判断("等够 130ms 再显示")
+5. **验收标准要在动手前写死** —— 这次验收标准是「首包与工具数量解耦」,不是「启动变快」。事先写清楚,事后才不会被数字带偏
+6. **改造引入新失败面,就要同时引入新兜底** —— 错误边界和守卫脚本是这次改造的**配套零件**,不是额外的好心
+
+### AI 可写哪些(boilerplate)
+
+- 埋点函数(`perfMark`)与 `performance.now()` 差值计算
+- `React.lazy` 映射的改写、`Suspense` / `ErrorBoundary` 样板
+- `scripts/check-code-split.mjs` 这类对账脚本
+- 打包、跑 exe、抓日志的一次性探针
+
+### 必须掌握哪些(架构判断)
+
+- **先分清"感知"与"耗时"** —— 大多数"启动优化"其实只挪动了第一帧,没减少工作量
+- **先算天花板再动手** —— 88.8% 是 React,所以拆工具的上限是 11.2%。不算就会做完才发现只省了 5%,还说不清是不是做错了
+- **dev 数字不是基线** —— 所有性能结论都要标明测量环境
+- **改造的配套兜底要同步设计** —— 懒加载配边界和守卫;任何"新增的运行时失败点"都必须有对应的报警路径
+- **感知不能替代测量** —— "我感觉不出来闪烁"不是证据。人眼阈值 ~100ms,而这里挡住的是个位数毫秒的本地读;要证据就取 `performance.getEntriesByType("resource")` 的 `duration`
+
+### 3 个易错 Bug
+
+1. **Bug-015 底色只在 CSS 里改**(实战) —— 只改了 `styles.css` 的 `body` 底色,原生窗口在 React 挂载前显示的是 `BrowserWindow` 的默认白底,130ms 白屏照旧。**两个底色分属两个世界**(原生窗口 / 页面 CSS),必须同源,且值要有单一来源(`shared/theme.ts`)
+2. **E-003 `tsc --noEmit` 与项目引用打架** —— 渲染层 tsconfig 引用 `tsconfig.node.json`,`node` 那份是 emit 配置。先 `--noEmit` 跑渲染层会报 `TS6305`(引用的项目还没构建)。**正确顺序**:先 `tsc -p tsconfig.node.json`(emit),再 `tsc -p tsconfig.json --noEmit`
+3. **漏写 `lazy` 会静默回到首包** —— 编译通过、运行正常、没有任何提示,唯一症状是首包悄悄变大。**只能靠构建期对账脚本**(`scripts/check-code-split.mjs`)抓,已接进 `build` / `build:electron` / `build:win`
+
+### 1 个性能风险
+
+- **② 段那 400–443ms 是 React 的入场费** —— 首包 93% 是 React+ReactDOM。按需拆包把首包降到 145 KB,但对这一段几乎无效。要真正下降只有两条路:① 换更小的运行时(Preact/原生,代价是改 API 与生态)② 承认它,改用骨架屏把"可见"提前到 bundle 解析之前(仍是感知优化)。**不换框架就降不下来,这一点必须先说清楚,不能靠继续拆包假装在优化**
+
+### 1 个安全风险
+
+- **懒加载的 chunk 成了新的可替换目标** —— 静态 import 时全部代码都在一个 bundle 里,篡改需要改主文件;拆包后每个工具是一个独立文件,理论上只需替换其中一个小文件。当前因为都在 `app.asar` 内、受安装包签名保护而可控,但一旦将来支持"从网络加载工具模块",这条路径就是新的代码注入面
+
+### 1 个面试题
+
+> 「你的 Electron 应用首屏 bundle 152 KB,其中 88.8% 是 React。老板说"启动太慢,优化一下"。你怎么做?」
+>
+> 答题要点:① 先测量、再动手 —— 分段埋点(`whenReady`/`did-start-loading`/`dom-ready`/`ready-to-show`/首帧),拿到打包版基线(不能用 dev 数字)② 先算天花板 —— 88.8% 是框架,只拆业务代码上限就是 11.2%,当场就能判断这个方向值不值 ③ 区分感知优化与耗时优化 —— 底色同源/骨架屏只挪动第一帧 ④ 真要降 400ms 只有"换更小的运行时"或"减少首屏执行量"两条路,得明确代价 ⑤ 任何优化都要有验收标准,且事先写死(这次是"首包与工具数解耦"而非"变快") ⑥ 结论必须落在数字上,"感觉快了"不算
+
+### 规模扩大 10 倍
+
+- 工具 50 个:懒加载已就位,首包不随工具数增长;但需要按类目预取(鼠标悬停/空闲时段 `import()`)以消除切换时的个位数毫秒空窗
+- 首包要再降就得动框架层:Preact(`preact/compat`)或 islands/SSR 式首屏。这是独立立项,不是顺手改
+- 埋点升级:从"打日志"到上报(p50/p95 分位数),并把"启动耗时"纳入 CI 门禁(超过基线 N% 就失败)
+- 构建期守卫扩展:除 chunk 数对账,再加"首包体积预算"硬门禁与逐 PR 的体积 diff 评论
+
+---
