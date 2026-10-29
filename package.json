@@ -8,10 +8,10 @@
     "dev": "vite",
     "dev:vite": "cross-env ELECTRON_SKIP=1 vite",
     "dev:electron": "tsc -p tsconfig.node.json && cross-env NODE_ENV=development electron . --no-sandbox --disable-gpu-sandbox",
-    "build": "tsc -p tsconfig.node.json && vite build",
+    "build": "tsc -p tsconfig.node.json && vite build && node scripts/check-code-split.mjs",
     "preview": "vite preview",
-    "build:electron": "tsc -p tsconfig.node.json && vite build && electron-builder",
-    "build:win": "tsc -p tsconfig.node.json && vite build && electron-builder --win"
+    "build:electron": "tsc -p tsconfig.node.json && vite build && node scripts/check-code-split.mjs && electron-builder",
+    "build:win": "tsc -p tsconfig.node.json && vite build && node scripts/check-code-split.mjs && electron-builder --win"
   },
   "devDependencies": {
     "@types/node": "^20.11.0",

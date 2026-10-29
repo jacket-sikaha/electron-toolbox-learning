@@ -32,9 +32,10 @@
 // 全程 App.tsx 不知道:通道名 / ipcRenderer / 具体工具有几个 / 它们要什么权限。
 // ────────────────────────────────────────────────────────────────────────
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, Suspense } from "react";
 import { TOOL_MANIFEST, getToolEntry } from "../shared/tool-manifest";
 import { TOOL_COMPONENTS, auditRegistry } from "./tools";
+import { ToolBoundary } from "./tools/ToolBoundary";
 import { buildContext } from "./tools/context-factory";
 import { rendererLog } from "./tools/renderer-log";
 
@@ -104,7 +105,23 @@ export default function App() {
       <main className="content">
         {/* 内容区:按 id 从映射表取组件,注入裁剪后的 ctx */}
         {ActiveComponent ? (
-          <ActiveComponent ctx={ctx} />
+          /*
+           * 阶段 7-2:工具已改为 lazy,所以必须包 Suspense + 错误边界。
+           *
+           * key={activeTool} 的作用:切换工具时把边界【整个重建】,
+           * 让上一次的错误状态与「重试」状态不会带到下一个工具上。
+           * 没有这个 key,切到坏工具之后再切到好工具,屏幕仍是错误页。
+           *
+           * fallback 刻意【什么都不显示】(只有一个透明占位):
+           * 本地磁盘读一个约 10KB 的 chunk 是个位数毫秒,
+           * 用 spinner 或「加载中…」会在几毫秒后消失 —— 那是闪烁,比不显示更糟。
+           * 原则:遮罩的可见时长必须明显小于它挡住的时间,否则就是自找抖动。
+           */
+          <ToolBoundary key={activeTool} toolId={activeTool}>
+            <Suspense fallback={<div className="tool-pending" aria-hidden />}>
+              <ActiveComponent ctx={ctx} />
+            </Suspense>
+          </ToolBoundary>
         ) : (
           <div style={{ padding: "40px", color: "#858585" }}>
             ⚠ 找不到工具组件:activeTool="{activeTool}"
