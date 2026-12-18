@@ -1,64 +1,21 @@
 {
-  "name": "electron-toolbox-learning",
-  "version": "0.2.0",
+  "name": "electron-toolbox",
   "private": true,
-  "description": "Electron Desktop Toolbox - learning project",
-  "main": "dist-electron/main.js",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=12"
+  },
   "scripts": {
-    "dev": "vite",
-    "dev:vite": "cross-env ELECTRON_SKIP=1 vite",
-    "dev:electron": "tsc -p tsconfig.node.json && cross-env NODE_ENV=development electron . --no-sandbox --disable-gpu-sandbox",
-    "build": "tsc -p tsconfig.node.json && vite build && node scripts/check-code-split.mjs",
-    "preview": "vite preview",
-    "build:electron": "tsc -p tsconfig.node.json && vite build && node scripts/check-code-split.mjs && electron-builder",
-    "build:win": "tsc -p tsconfig.node.json && vite build && node scripts/check-code-split.mjs && electron-builder --win"
-  },
-  "devDependencies": {
-    "@types/node": "^20.11.0",
-    "@types/react": "^18.2.0",
-    "@types/react-dom": "^18.2.0",
-    "@vitejs/plugin-react": "^4.2.1",
-    "cross-env": "^7.0.3",
-    "electron": "^31.7.7",
-    "electron-builder": "^26.15.3",
-    "typescript": "^5.9.3",
-    "vite": "^5.4.21",
-    "vite-plugin-electron": "^0.28.0",
-    "vite-plugin-electron-renderer": "^0.14.0"
-  },
-  "dependencies": {
-    "electron-log": "^5.4.4",
-    "electron-updater": "^6.8.9",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
-  },
-  "build": {
-    "appId": "com.electron.toolbox",
-    "productName": "ElectronToolbox",
-    "directories": {
-      "output": "../release"
-    },
-    "files": [
-      "dist/**",
-      "dist-electron/**"
-    ],
-    "publish": [
-      {
-        "provider": "generic",
-        "url": "http://127.0.0.1:8080/updates"
-      }
-    ],
-    "win": {
-      "target": [
-        "nsis"
-      ],
-      "icon": "build/icon.ico"
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    }
+    "dev": "pnpm --filter toolbox-desktop dev",
+    "dev:site": "pnpm --filter toolbox-site dev",
+    "build": "pnpm -r build",
+    "build:desktop": "pnpm --filter toolbox-desktop build",
+    "build:site": "pnpm --filter toolbox-site build",
+    "typecheck": "pnpm -r typecheck",
+    "pack:win": "pnpm --filter toolbox-desktop pack:win",
+    "pack:mac": "pnpm --filter toolbox-desktop pack:mac",
+    "make-manifest": "node scripts/make-manifest.mjs"
   }
 }
+

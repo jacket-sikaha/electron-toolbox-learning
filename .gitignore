@@ -6,6 +6,12 @@ dist
 dist-electron
 out
 release
+*.tsbuildinfo
+
+# Tool caches
+.pnpm-store
+.vite
+apps/site/public/download-manifest.json
 
 # Electron
 electron-builder.env

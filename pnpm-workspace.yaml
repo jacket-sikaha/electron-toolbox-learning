@@ -1,7 +1,19 @@
+packages:
+  - "apps/*"
+
+# 两端共用的依赖版本只在这里定义；package.json 写 "catalog:" 引用。
+# 只收录「两个 app 都用」的包；单端专用的（electron、tailwindcss）留在各自 package.json。
+catalog:
+  react: ^18.2.0
+  react-dom: ^18.2.0
+  "@types/react": ^18.2.0
+  "@types/react-dom": ^18.2.0
+  "@vitejs/plugin-react": ^4.2.1
+  typescript: ^5.9.3
+  vite: ^5.4.21
+
+# 依赖 lifecycle 脚本白名单（pnpm 10.26+ 用 allowBuilds 取代 onlyBuiltDependencies）。
 allowBuilds:
   electron: true
   electron-winstaller: true
   esbuild: false
-minimumReleaseAgeExclude:
-  - electron@44.7.0
-lockfile: false
