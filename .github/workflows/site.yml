@@ -1,0 +1,56 @@
+name: Deploy site
+
+on:
+  push:
+    branches: [master, main]
+    paths:
+      - "apps/site/**"
+      - "scripts/make-manifest.mjs"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - name: 取最新 Release 的下载清单
+        run: |
+          mkdir -p apps/site/public
+          gh release download --repo "$GITHUB_REPOSITORY" \
+            --pattern download-manifest.json --dir apps/site/public \
+            || echo "尚无 Release,页面会显示“暂无发布清单”"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - run: pnpm --filter toolbox-site build
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/site/dist
+      - uses: actions/deploy-pages@v4
+
