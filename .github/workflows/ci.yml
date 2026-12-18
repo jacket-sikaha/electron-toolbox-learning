@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, main]
+
+env:
+  # 本仓库的 .npmrc 指向国内镜像,CI 在海外必须覆盖回官方源
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Desktop build
+        run: pnpm --filter toolbox-desktop build
+      - name: Site build
+        run: pnpm --filter toolbox-site build
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+

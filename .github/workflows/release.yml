@@ -1,0 +1,188 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "要发布的 tag(例如 v0.3.0)"
+        required: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# 和 site.yml 共用同一个组,避免两次 Pages 部署互相覆盖
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+  # 用 github.event.inputs 而不是 inputs:后者在 workflow 级 env 里不保证可用
+  REL_TAG: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REL_TAG }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Tag 与版本号必须一致
+        id: version
+        run: |
+          VERSION=$(node -p "require('./apps/desktop/package.json').version")
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "v$VERSION" != "$REL_TAG" ]; then
+            echo "::error::tag $REL_TAG 与 apps/desktop/package.json 的 v$VERSION 不一致"
+            exit 1
+          fi
+          echo "发布版本 v$VERSION"
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter toolbox-desktop build
+      - run: pnpm --filter toolbox-site build
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+
+  build-win:
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REL_TAG }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter toolbox-desktop build
+      - name: electron-builder (win)
+        run: pnpm --filter toolbox-desktop exec electron-builder --win --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-win
+          path: apps/desktop/release/**
+          if-no-files-found: error
+
+  build-mac:
+    needs: verify
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REL_TAG }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter toolbox-desktop build
+      - name: electron-builder (mac, arm64 + x64)
+        run: pnpm --filter toolbox-desktop exec electron-builder --mac --arm64 --x64 --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-mac
+          path: apps/desktop/release/**
+          if-no-files-found: error
+
+  release:
+    needs: [verify, build-win, build-mac]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REL_TAG }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: artifacts
+
+      - name: 生成下载清单
+        run: |
+          node scripts/make-manifest.mjs \
+            --dir artifacts \
+            --version "${{ needs.verify.outputs.version }}" \
+            --tag "$REL_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --out artifacts/download-manifest.json
+
+      - name: 创建 Release(已存在则复用)
+        run: gh release create "$REL_TAG" --title "$REL_TAG" --generate-notes || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 上传安装包与更新元数据
+        run: |
+          find artifacts -maxdepth 1 -type f \
+            \( -name '*.exe' -o -name '*.dmg' -o -name '*.zip' \
+               -o -name '*.yml' -o -name '*.blockmap' \
+               -o -name 'download-manifest.json' \) -print0 \
+            | xargs -0 gh release upload "$REL_TAG" --clobber
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manifest
+          path: artifacts/download-manifest.json
+
+  site:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REL_TAG }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: manifest
+          path: apps/site/public
+
+      - run: pnpm --filter toolbox-site build
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/site/dist
+      - uses: actions/deploy-pages@v4
+
