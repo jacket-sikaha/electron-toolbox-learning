@@ -51,6 +51,14 @@ import {
   setAutoInstallOnQuit,
 } from "./updater";
 
+// 阶段 8:git 代理。注意这里 import 的是三个域函数,
+// 不是「执行命令」的通用工具 —— 见 electron/git-proxy.ts 文件头。
+import {
+  disableGitProxy,
+  enableGitProxy,
+  readGitProxyStatus,
+} from "./git-proxy";
+
 // 初始化日志 —— 必须在 app ready 之前(crashReporter.start 早期注册)
 initMainLogger();
 
@@ -331,7 +339,14 @@ function auditPermissions() {
 
   // 按权限反查:哪些工具用了某个能力
   console.log("[permissions] 能力 → 工具映射:");
-  const allPerms = ["fs:read", "sys:info", "window:hide", "clipboard", "net"] as const;
+  const allPerms = [
+    "fs:read",
+    "sys:info",
+    "window:hide",
+    "git:proxy",
+    "clipboard",
+    "net",
+  ] as const;
   for (const p of allPerms) {
     const tools = getToolsUsingPermission(p);
     if (tools.length > 0) {
@@ -598,6 +613,36 @@ function registerIpcHandlers() {
   ipcMain.handle("tool:system-info:window:hide", () => {
     mainWindow?.hide();
   });
+
+  // ==========================================================================
+  // 阶段 8:git 代理
+  // --------------------------------------------------------------------------
+  // 这一段和上面几个 handler 有一个刻意的不一样:它是【按清单条件注册】的。
+  //
+  // 项目文档一直说「没声明权限的工具,对应通道根本不注册」,但此前所有
+  // handler 都是无条件注册的 —— 那句话还只是注释。从这一条开始,
+  // 它变成了代码可以证明的事实:把 shared/tool-manifest.ts 里 git-proxy
+  // 的权限删掉,这三个通道就真的不存在,Renderer 调用会直接被 reject。
+  //
+  // 顺带一个更重要的边界:即使通道存在,它能做的事也只有三件。
+  // 没有 runCommand,没有 args,没有 cwd —— Renderer 无法把它变成任意执行。
+  // ==========================================================================
+  const gitProxyDeclared = TOOL_MANIFEST.some(
+    (t) => t.meta.id === "git-proxy" && t.permissions.includes("git:proxy")
+  );
+  if (gitProxyDeclared) {
+    ipcMain.handle("tool:git-proxy:git:proxy:status", () =>
+      readGitProxyStatus()
+    );
+    ipcMain.handle(
+      "tool:git-proxy:git:proxy:enable",
+      (_event, rawAddress: unknown) =>
+        enableGitProxy(typeof rawAddress === "string" ? rawAddress : "")
+    );
+    ipcMain.handle("tool:git-proxy:git:proxy:disable", () =>
+      disableGitProxy()
+    );
+  }
 
   // ==========================================================================
   // 阶段 6-3:crashReporter 实验通道(临时,阶段 6 结束后删除)

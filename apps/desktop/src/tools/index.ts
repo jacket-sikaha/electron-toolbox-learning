@@ -17,6 +17,9 @@ const BigFileBase64Tool = lazy(() =>
 const SystemInfoTool = lazy(() =>
   import("./SystemInfoTool").then((m) => ({ default: m.SystemInfoTool }))
 );
+const GitProxyTool = lazy(() =>
+  import("./GitProxyTool").then((m) => ({ default: m.GitProxyTool }))
+);
 
 /** id → 组件；key 必须与 shared/tool-manifest.ts 的 meta.id 一致。 */
 export const TOOL_COMPONENTS: Record<string, ComponentType<ToolProps>> = {
@@ -24,6 +27,7 @@ export const TOOL_COMPONENTS: Record<string, ComponentType<ToolProps>> = {
   base64: Base64Tool,
   "big-base64": BigFileBase64Tool,
   "system-info": SystemInfoTool,
+  "git-proxy": GitProxyTool,
 };
 
 /** 开发期自检：清单与组件映射双向一致，返回不一致项说明。 */

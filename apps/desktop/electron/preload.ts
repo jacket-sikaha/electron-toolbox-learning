@@ -22,6 +22,7 @@
 // - 这样 Preload 文件即使膨胀,也容易审计
 
 import { contextBridge, ipcRenderer } from "electron";
+import type { GitProxyStatus } from "../shared/git-proxy";
 
 // 暴露的 API 类型定义(给 Renderer 用,IDE 智能提示)
 export interface FileContent {
@@ -146,5 +147,20 @@ contextBridge.exposeInMainWorld("electronAPI", {
     return () => {
       ipcRenderer.removeListener("base64:progress", listener);
     };
+  },
+
+  // ── 阶段 8:git 代理 ────────────────────────────────────────────────
+  //
+  // 三个方法都只是转发,不做任何判断。
+  // 为什么不让 preload 先校验地址?
+  //   因为「校验规则」必须和 Main 用的完全一致,而 Preload 里再抄一份
+  //   就多了一个会漂移的副本。校验只在 Main 做一次,Preload 只负责搬。
+  gitProxy: {
+    status: (): Promise<GitProxyStatus> =>
+      ipcRenderer.invoke("tool:git-proxy:git:proxy:status"),
+    enable: (rawAddress: string): Promise<GitProxyStatus> =>
+      ipcRenderer.invoke("tool:git-proxy:git:proxy:enable", rawAddress),
+    disable: (): Promise<GitProxyStatus> =>
+      ipcRenderer.invoke("tool:git-proxy:git:proxy:disable"),
   },
 });

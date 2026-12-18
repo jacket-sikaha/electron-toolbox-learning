@@ -9,6 +9,7 @@ import type {
   SystemInfo,
   ToolContext,
 } from "./types";
+import type { GitProxyStatus } from "../../shared/git-proxy";
 
 /** preload 暴露的全量 API（ctx 的底层数据源） */
 interface RawElectronAPI {
@@ -17,6 +18,11 @@ interface RawElectronAPI {
   hideWindow(): Promise<void>;
   bigBase64(): Promise<BigBase64Result | null>;
   onBase64Progress(callback: (data: Base64Progress) => void): () => void;
+  gitProxy: {
+    status(): Promise<GitProxyStatus>;
+    enable(rawAddress: string): Promise<GitProxyStatus>;
+    disable(): Promise<GitProxyStatus>;
+  };
   log: {
     info: (...args: unknown[]) => void;
     warn: (...args: unknown[]) => void;
@@ -53,6 +59,15 @@ function makeWindowApi(): ToolContext["window"] {
   return { hide: () => api.hideWindow() };
 }
 
+function makeGitProxyApi(): ToolContext["gitProxy"] {
+  const api = rawApi();
+  return {
+    status: () => api.gitProxy.status(),
+    enable: (rawAddress) => api.gitProxy.enable(rawAddress),
+    disable: () => api.gitProxy.disable(),
+  };
+}
+
 /**
  * 按 permissions 组装 ctx：没声明权限的能力不会出现在返回对象上（如 JsonFormatter 得到 {}）。
  * 注意：Renderer 自己的代码理论上仍可绕过 ctx 直调 window.electronAPI，
@@ -63,5 +78,6 @@ export function buildContext(permissions: readonly Permission[]): Partial<ToolCo
   if (permissions.includes("fs:read")) ctx.fs = makeFsApi();
   if (permissions.includes("sys:info")) ctx.system = makeSystemApi();
   if (permissions.includes("window:hide")) ctx.window = makeWindowApi();
+  if (permissions.includes("git:proxy")) ctx.gitProxy = makeGitProxyApi();
   return ctx;
 }

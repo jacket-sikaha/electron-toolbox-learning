@@ -35,6 +35,10 @@ export type Permission =
   | "fs:read" // 读取本地文件(必须经由 Main 的系统 dialog 选择,零入参)
   | "sys:info" // 读取系统信息(平台 / CPU / 内存 / 版本号)
   | "window:hide" // 控制窗口显隐(最小化到托盘)
+  // 读写 git 全局代理配置。
+  // ⚠ 这不是「执行任意命令」:Main 只暴露 status/enable/disable 三个域操作,
+  //    命令与参数不出主进程。详见 electron/git-proxy.ts 文件头。
+  | "git:proxy"
   | "clipboard" // 剪贴板读写(阶段 5 尚未实现,预留)
   | "net"; // 网络请求(阶段 5 尚未实现,预留)
 
@@ -88,6 +92,12 @@ export const TOOL_MANIFEST: readonly ToolManifestEntry[] = [
   {
     meta: { id: "system-info", name: "系统信息", icon: "🖥️", order: 4 },
     permissions: ["sys:info", "window:hide"],
+  },
+  {
+    meta: { id: "git-proxy", name: "Git 代理", icon: "⇄", order: 5 },
+    // 唯一的写操作类工具:它会改用户的 ~/.gitconfig。
+    // 所以权限被收敛成「git 代理」这一个域名,而不是 shell:exec。
+    permissions: ["git:proxy"],
   },
 ];
 
