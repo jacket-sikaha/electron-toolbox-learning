@@ -1,11 +1,15 @@
-# Electron Toolbox · 决策链复习图(阶段 1 → 6)
+# Electron Toolbox · 决策链复习图(阶段 1 → 8)
 
-> 组织方式:**主干不是一个一个知识点,而是你做过的 17 个关键取舍**。每个取舍四格固定:
+> **层**：复习层 —— 把决策压缩成「选了 / 否决了 / 因为 / 何时翻案」。
+> **维护**：阶段收口时更新；待检验项减少才算进步。
+> **配套**：assets/review-mindmap-stage1-5.html（阶段 1 至 5 的历史快照，不修改 HTML）。
+
+> 组织方式:**主干不是一个一个知识点,而是你做过的 20 个关键取舍**。每个取舍四格固定:
 > `选了` / `否决了` / `因为` / `何时翻案`。
 > 复习一遍 = 面试模拟一遍。事实性知识统一收在最后的「事实卡」里。
 
 **图例**:✅ 已巩固(能解释 + 能应用 + 能排错) · 🟡 待检验(还没用自己的话复述过) · 🔴 未接触
-**状态汇总**:17 个决策中 ✅ 16 个、⚠️ 1 个(理由未复述);事实卡 ✅ 13 条、🟡 4 条;待检验雷达 13 条
+**状态汇总**:20 个决策中 ✅ 18 个、🟡 1 个(D16)、⚠️ 1 个(D4);事实卡 ✅ 9 条、🟡 4 条;待检验雷达 13 条
 
 **用法**:
 - VS Code 装 `Markmap` 插件直接预览;或打开 <https://markmap.js.org/repl> 粘贴本文件
@@ -37,6 +41,7 @@
 - **因为**:**任何由被校验方提供的身份信息都不可信**。而且「没建这条路」比「拦住了」更强 —— 前者是物理上不存在,后者依赖代码写得对
 - **何时翻案**:不翻。切到 B 方案(运行时加载)后通道仍按声明注册;将来加「权限弹窗授权」,身份判断要**叠加**用户授权记录,而不是替换掉 `event.sender`
 - **易错点** 🟡:`{permission}` 段是**权限标识(能力类别)**,不是 API 名。写成 `tool:base64:readFile` 就把「能力声明」降级成「方法名」,审计函数再也查不出影响面
+- **当前实现(2026-12-17)**:Main 尚未实现 `event.sender` 来源校验,只有 git-proxy 的 3 个通道按清单条件注册。
 
 ### D4 编译时注册 A,不做运行时加载 B ⚠️
 - **选了**:工具是源码里的模块,通过 `import` 数组注册(`shared/tool-manifest.ts` 纯数据 + `src/tools/index.ts` 组件映射)
@@ -170,7 +175,7 @@
 - **选了**:放弃 lockfile,**关键工具链版本写死**(`electron@31.7.7` / `vite@5.4.21` / `typescript@5.9.3`)
 - **否决了**:完整锁文件(代价是「改个小版本必须全量重装才生效」)
 - **因为**:Bug-010 里整条工具链漂移(electron 装成空壳 → vite/electron 降级 → TS 5.3 不认 `Uint8Array<ArrayBuffer>` → `Base64Tool.tsx(85,47) TS2315`),漂移的根源是「没有任何东西钉住版本」
-- **何时翻案**:**出现第二台机器 / CI / 多人协作时立刻翻案,必须开 lockfile**。单人单机可以忍,一旦要复现就忍不了
+- **何时翻案**:**出现第二台机器 / CI / 多人协作时立刻翻案,必须开 lockfile**。单人单机可以忍,一旦要复现就忍不了(已触发:pnpm-lock.yaml 已存在,尚未提交)
 - **必须掌握的判断法**:**Electron 的 npm 包只是下载器**,真二进制在 `postinstall` 里下。判断「装好了」= `dist\electron.exe` + `dist\version` + `path.txt` **三样**,**不看目录在不在**;`require("electron")` 报错先分「路径没拿到」还是「二进制不存在」
 - **关联**:→ Bug-010(注意:报错位置 ≠ 错误来源,`spawn` 报的 `ERR_INVALID_ARG_TYPE` 其实来自空壳 electron)
 
@@ -190,6 +195,29 @@
 - **已知且接受**:签名挡不住「一直提示更新、装又装不上」的**告警疲劳**攻击 → 需要提示节流 + 服务端监控
 - **关联**:→ Bug-005(dev/prod 等价性)、E-001(generic provider 却提示你查 token)
 
+---
+
+## ⑧ 阶段 7 至 8:性能、git-proxy 与迁移发布
+
+### D18 性能先量化再优化,区分感知优化和耗时优化 ✅
+- **选了**:先量化启动耗时,再区分感知优化和耗时优化;按需拆包和懒加载让首包与工具数量解耦
+- **否决了**:拿 dev 数字当基线;把底色同源说成耗时优化;把 93% React 的首包继续拆包当作降耗时
+- **因为**:dev server 有按需转换和每模块请求成本;底色同源只把 130ms 空窗从白屏变成深色;首包 152.5→145.04KB 后耗时未变,但首包与工具数量解耦
+- **何时翻案**:换更小运行时或减少首屏执行量时再评估耗时;工具数增长时继续懒加载
+
+### D19 git-proxy 域操作与共享契约 ✅
+- **选了**:只暴露 `status` / `enable` / `disable`;共享纯函数 `normalizeProxyAddress()`;固定 `execFile` 调 git;状态文件 `userData/git-proxy-state.json` 保存 `original` / `last` / `mode`;损坏时备份为 `.broken` 并产生 `state-recovered`;只管理 `http.proxy`,legacy `https.proxy` 只提示不写入;3 个 IPC 通道按清单条件注册
+- **否决了**:暴露任意命令执行;Renderer 与 Main 各写一份归一化;覆盖 `original`;写入 legacy `https.proxy`;把 Renderer 的 `ctx` 裁剪当安全边界
+- **因为**:界面预览与实际写入必须同源;`original` 只在第一次接管时快照;legacy `https.proxy` 不被 git 读取;条件注册让未声明权限的通道不存在
+- **何时翻案**:需要管理 `https.proxy` 或更多 git 配置时扩展域操作;需要真正来源校验时在 Main 加 `event.sender` 校验,并把其他 handler 改为按清单注册
+- **当前限制**:其他 handler 仍无条件注册;Main 没有 `event.sender` 来源校验;`auditPermissions()` 只记录日志;Renderer 的 `ctx` 裁剪不是安全边界
+
+### D20 pnpm monorepo 与下载站发布 ✅
+- **选了**:pnpm monorepo(`apps/desktop` + `apps/site`);根私有 workspace;pnpm `12.21.0`;提交 `pnpm-lock.yaml`;catalog 统一 React / Vite / TypeScript;站点 React 18 + Vite + TypeScript + Tailwind v4;GitHub Actions `release.yml` 和 `site.yml`;CI 生成 `download-manifest.json`,站点同源读取
+- **否决了**:抽 `packages/shared`(当前只有一个消费者);运行时调 GitHub API;两个矩阵各自发 Release;CI 走 npmmirror;未签名 macOS 走 Squirrel 自动更新
+- **因为**:站点不消费桌面端代码;manifest 避免匿名限流和跨域不确定性;统一 release 避免竞争;官方 registry 在 GitHub runner 更稳;未签名 macOS 自动更新不可用
+- **何时翻案**:出现第二个共享消费者时抽 `packages/shared`;有签名预算时开启 macOS 自动更新并改 `identity`;需要自定义域名时改 `VITE_BASE`;需要私有分发时换通道
+- **当前状态**:Windows NSIS x64;macOS dmg/zip arm64+x64;未签名;macOS 检查更新打开 Releases latest;public 仓库资产永久公开;CI 尚未验证;本地 NSIS 曾受 360 拦截
 ---
 
 ## 事实卡(不构成决策,但必须记)
@@ -258,7 +286,7 @@
 - **高频工具调用** → Worker 池替代一任务一线程(D7)
 - **瞬时状态类消息**(鼠标位置 / 当前工具)→ 换「通知 + 拉取」,别用序号补丁(D9)
 - **多窗口 / 内存压力** → hide 的 50-100MB 成本不可接受,要统一窗口策略(WindowManager)+ 考虑共享渲染进程(D5 / D6)
-- **出现第二台机器 / CI** → 立刻开 lockfile,可复现性优先于「改版本能生效」(D16)
+- **出现第二台机器 / CI** → 立刻开 lockfile,可复现性优先于「改版本能生效」(D16,已触发)
 - **正式上线** → `publisherName` + 代码签名 + HTTPS 三样缺一不可(D17)
 - **告警疲劳成为问题** → 更新提示节流 + 服务端监控(D17)
 
@@ -286,5 +314,5 @@
 
 ---
 
-**生成依据**:`docs/knowledge-map.md`(156 行 · 全量状态)、`docs/architecture.md`(ADR-001/002/003/006 + 阶段复盘)、`docs/decisions.md`(ADR-001~009)、`docs/bug-lab.md`(Bug-001~010 + E-001/002)、`docs/performance.md`(Perf-001 + 风险清单)
-**覆盖说明**:仅覆盖阶段 1-6(阶段 6 未完:自动更新下载+安装端到端、Playwright 测试);阶段 7 未开始,只以「翻案触发器」形式预留接口。
+**生成依据（快照，非实时）**:`docs/knowledge-map.md`（阶段 1–8 状态）、`docs/architecture.md`（设计快照 + 阶段复盘）、`docs/decisions.md`（ADR-001~014）、`docs/bug-lab.md`（Bug-001~015 + E-001~003）、`docs/performance.md`（Perf-001~003 + 风险清单）
+**覆盖说明**:决策层覆盖阶段 1–8（D1 至 D20）。`assets/review-mindmap-stage1-5.html` 只是阶段 1 至 5 的历史快照，不修改 HTML。

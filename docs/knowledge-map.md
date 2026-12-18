@@ -1,5 +1,9 @@
 # Electron Knowledge Map
 
+> **层**：状态层 —— 本项目学习档案的唯一入口（承担 ai-learning-workflow 中 learning-progress.md 的职责，不另建第二份）。
+> **维护**：每阶段结束更新；Bug / 性能细节留在各自实验室，这里只留一行索引。
+> **上游**：learning-protocol.md。
+
 > 进度状态:✅ 已掌握(能解释+应用+排错) · 🟡 接触(能解释) · 🔴 未接触 · 🎯 当前阶段目标
 
 ## Architecture 架构设计
@@ -10,6 +14,11 @@
 - [ ] 🎯 多窗口架构(主窗口/子窗口/隐藏窗口/工具进程)—— 阶段 5
 - [x] ✅ 插件化扩展架构(无限扩展工具箱核心命题)—— 阶段 5 完成(契约层 + 注册表 + ctx 注入 + 权限裁剪)
 - [x] ✅ 进程隔离与信任边界 —— 阶段 2 巩固
+- [x] ✅ git-proxy 域操作契约 —— 阶段 8 完成(只暴露 `status` / `enable` / `disable`,命令与参数留在 Main)
+- [x] ✅ git-proxy 共享归一化纯函数 —— 阶段 8 完成(`normalizeProxyAddress()` 被 Main / Preload / Renderer 三方加载,输入框预览与实际写入同源)
+- [x] ✅ git-proxy 状态文件与损坏恢复 —— 阶段 8 完成(`userData/git-proxy-state.json` 保存 `original` / `last` / `mode`;损坏时备份为 `.broken` 并产生 `state-recovered`)
+- [x] ✅ legacy `https.proxy` 只提示不写入 —— 阶段 8 完成(git 只读 `http.proxy`;存在 `https.proxy` 时给出 `legacy-https-proxy` 警告)
+- [x] ✅ git-proxy 的 3 个 IPC 通道按清单条件注册 —— 阶段 8 完成(清单声明 `git:proxy` 才注册;其他 handler 仍无条件注册)
 
 ## Core 重点基础
 
@@ -60,7 +69,7 @@
 
 ## Engineering 工程化
 
-- [ ] 🔴 electron-builder 跨平台/签名/目标格式 —— 阶段 6
+- [x] 🟡 electron-builder 跨平台/签名/目标格式 —— 阶段 8：已配置 Windows NSIS x64、macOS dmg/zip arm64+x64；当前未签名；本地 NSIS 曾受 360 拦截，CI 尚未验证
 - [x] 🟡 Main/Renderer/Preload TypeScript 工程结构 —— 阶段 1 已建立
 - [x] 🟡 开发热重载(dev vs prod 加载差异)—— 阶段 1 已实现
 - [x] ✅ Electron 安装机制(postinstall + 二进制下载 + ELECTRON_MIRROR)—— Bug-001 实战
@@ -70,7 +79,7 @@
 - [x] ✅ 日志(electron-log)—— 阶段 6 完成(Main/Renderer 两层 + IPC 转发 + 文件轮转 + **可写性预检 / 回退链**)—— Bug-008 实战
 - [x] ✅ 崩溃报告(crashReporter)—— 阶段 6 完成(本地存储 + crash/uncaught 调试按钮 + 崩溃目录随日志目录一起回退)—— Bug-007 实战
 - [x] ✅ 条件导出(exports conditions)与 Vite `resolve.conditions` —— 同一个包对 main / renderer 有两份实现时,**一律用显式子路径导入**(`pkg/main`),别让打包器替你选条件 —— Bug-009 实战
-- [x] ✅ 依赖可复现性:`lockfile: false` 的取舍(换「改小版本后重装能生效」,代价是可复现性)+ **关键工具链(vite / electron / typescript)版本写死** —— Bug-010 实战
+- [x] ✅ 依赖可复现性:`lockfile: false` 的取舍(换「改小版本后重装能生效」,代价是可复现性)+ **关键工具链(vite / electron / typescript)版本写死** —— Bug-010 实战;阶段 8 已移除 `lockfile: false`,仓库已有 `pnpm-lock.yaml`,lockfile 已启用,尚未提交
 - [x] ✅ Electron「空壳安装」的识别 —— 判断装好没,**看 `dist\electron.exe` + `dist\version` + `path.txt` 三样,不看目录在不在**;`require("electron")` 报错先分「路径没拿到」还是「二进制不存在」 —— Bug-010 实战
 - [ ] 🔴 ASAR 打包机制 —— 阶段 6
 - [x] ✅ 自动更新(electron-updater)—— 阶段 6-4 **全链路实测通过**:事件驱动 + 三策略(`autoDownload=false` / `autoInstallOnAppQuit=true` / `allowDowngrade=false`)+ `generic` provider 生成 `app-update.yml` + dev 用 `dev-app-update.yml` + `forceDevUpdateConfig`;真实局面 **0.1.0 → 检查 → 下载 → A 通知 → D 托盘标记 → B 退前询问 → 安装器 → 0.1.2 自动拉起 → C 已更新告知** 全通(Bug-012/013/014 实战)
@@ -90,6 +99,7 @@
 | 5 | 插件化扩展架构 | ✅ 完成 | 100%(契约层 + 注册表 + ctx 注入 + 权限裁剪 + Bug-004 实验) |
 | 6 | 工程化与发布 | ✅ 完成 | 100%(6-1 打包 ✅ / 6-2 electron-builder ✅ 签名按决定暂缓 / 6-3 日志 + crashReporter ✅ 4/4 验收 / 6-4 自动更新 ✅ **全链路实测通过**(0.1.0→0.1.2,A/B/C/D 四告知点全命中) / 6-5 测试 ⏭ **用户决定跳过**(2026-10-27,直接进阶段 7;缺口见「已知留白」) / 复盘 ✅ 2026-10-29 补记于 `architecture.md`) |
 | 7 | 性能与架构演进 | ✅ 完成 | 100%(2026-10-27 开始;**2026-10-29 收口**;7-1 启动耗时 ✅ 基线 + 四段定位 + 感知优化(Perf-002)/ 7-2 按需拆包 ✅ 首包 152.5→145.04KB,耗时不变,file:// 动态 import 已实测(Perf-003)/ 复盘 ✅ `architecture.md`;② 段 400ms 需换运行时才有解,记入留白) |
+| 8 | git-proxy 与迁移发布 | ✅ 完成 | 100%(git-proxy 域操作 + 共享归一化契约 + 状态文件恢复 + 条件注册 3 通道；pnpm monorepo `apps/desktop` + `apps/site`；React 下载站；`release.yml` / `site.yml` / `ci.yml`；CI 尚未验证) |
 
 ## 已知留白(主动放弃的东西,复习时优先补)
 
@@ -103,7 +113,6 @@
 - **签名与公证**:按用户决定暂缓,自签名证书流程留作单独学习单元。
 - **② 段那 400–443ms 未真降(阶段 7 结余)**:首包 93% 是 React+ReactDOM,按需拆包对它几乎无效。要真降只有两条路——换更小的运行时(Preact/原生)或减少首屏执行量;**不换框架就降不下来**,不能靠继续拆包假装在优化。
 - **首屏骨架屏(方案已想清,未做)**:在 `index.html` 里内联骨架,让第一帧不必等 bundle 解析执行。这是**第二个感知优化**(不是耗时优化);刻意没连着做,因为连做两次"只改观感"容易让人误以为启动问题已解决——正是 Perf-002 记下的陷阱。
-- **打包警告未清理**:`build/icon.ico` 缺失(当前用 Electron 默认图标)、`package.json` 的 `author` 缺失。不影响功能,但发版前必须补。
 - **懒加载 chunk 的可替换性未评估**:拆包后每个工具是独立文件,理论上只需替换其中一个小文件。当前受 `app.asar` + 安装包签名保护,一旦将来支持"从网络加载工具模块",这就是新的代码注入面。
 
 ## 薄弱点记录
@@ -125,6 +134,7 @@
   - ①清单存放:从「两边都需要」直接跳到「那就存两份」,漏了「需不需要两份完整数据」。两份会不同步(改一边忘另一边,或字段内容不一致)→ 应为**单一数据源**(共享纯数据文件,两端各自 import)
   - ②`ctx` 谁组装:答「Main 组装后交给 Renderer」。**错**:IPC 只能传数据不能传方法(函数不可序列化),`ctx` 必须在**使用它的内存里**创建 → Renderer 组装。Main 的职责是「实现能力 + 权限校验」,不是「造对象给人用」
 - **权限标识的来源不可含在入参里**(阶段 5 修正题 2):答「校验权限,用权限声明时的标识判断」方向对,但「标识从哪来」未精确化。正确做法:身份来自**通道本身**(未声明权限的工具,对应通道根本不注册)+ **`event.sender`**(Electron 运行时注入,调用方改不了)。⚠️ 必记原则:**任何由被校验方提供的身份信息都不可信**(如入参里的 `toolId` 可任意伪造)
+- **当前实现备注(2026-12-17)**:只有 git-proxy 的 3 个 IPC 通道按清单条件注册;base64、big-base64、system-info 等 handler 仍无条件注册,Main 尚未实现 event.sender 来源校验,auditPermissions() 只记录日志。Renderer 的 ctx 裁剪不是安全边界。
 - **【待阶段 5 结束后自行回答】** 为什么选 A(编译时注册)而不是 B(运行时加载目录)?—— 教练要求用户用自己的话填「我做 A,因为 ______」,用户答「A吧」未给理由。阶段 5 完成后回头补
 - **通道命名三段含义中 `fs:read` 是权限标识不是 API 名**(阶段 5 知识检查 Q1):用户答「调用方 / 功能名 / 申请使用的 api」,第三段说成「api」。精确:`tool` = 前缀分组 / `{toolId}` = 工具 id(调用方)/ `{permission}` = **权限标识**(能力类别声明,不是某个具体方法名)。配套:**Main 侧 handler 不注册是安全设计的物理基础** —— 未声明 fs:read 的工具,`ipcMain.handle("tool:{id}:fs:read")` 根本不存在,调用直接 reject;「没建这条路」比「拦住了」更强
 - **permissions 为什么要写:缺「影响面查询」和「成本差判据」**(阶段 5 知识检查 Q3):用户只答「统一管理」。完整三理由:① 隐式事实 → 显式声明(不读源码就知道能力使用面,上架要求填)② 改通用机制时 `TOOL_MANIFEST.filter(t => t.permissions.includes("fs:read"))` 一行拿受影响工具清单(改动影响面从「考古」变「查询」= 声明式优于命令式的根本原因)③ 写入成本随工具数增长、读取价值立刻兑现,现在写 = 设计时顺便声明,以后补 = 考古(成本差判据)

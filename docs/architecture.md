@@ -1,10 +1,13 @@
 # Architecture
 
-> 架构决策与演进记录。每个阶段完成或重大架构调整时更新。
+> **层**：实现层 —— 阶段实现快照 + 阶段复盘 + 演进路线。
+> **维护**：每阶段收口时补「复盘」；决策的「为什么」在 decisions.md，本文件不重复论证。
+> **注意**：下文「设计快照」在旧版本里曾编号为 ADR-001/002/003，与 decisions.md 的 ADR 编号**不通用**。
+> **阅读顺序**：复盘按 阶段 1 → 2 → 3 → 4 → 5 → 6 → 7 读（阶段 2 的复盘排在阶段 4 之后，这是历史追加顺序，不是时间顺序）。
 
 ---
 
-## ADR-001:阶段 1 最小实现架构
+## 设计快照:阶段 1 最小实现架构
 
 **日期**:2026-10-07
 
@@ -109,7 +112,7 @@ src/                  ← Renderer(React SPA)
 
 ---
 
-## ADR-002:阶段 2 IPC 架构与安全设计
+## 设计快照:阶段 2 IPC 架构与安全设计
 
 **日期**:2026-10-08
 **状态**:✅ Accepted
@@ -143,7 +146,7 @@ Base64 工具需要读本地文件,Renderer 在安全配置下没有 `fs` / `dia
 
 ---
 
-## ADR-003:阶段 4 大文件处理架构(Stream + Worker Threads)
+## 设计快照:阶段 4 大文件处理架构(Stream + Worker Threads)
 **日期**:2026-10-08
 
 ### 决策
@@ -395,101 +398,9 @@ Renderer ──invoke──▶ Main 主线程 ──dialog 选文件──▶ cr
 
 ---
 
-## ADR-006:阶段 5 插件化扩展架构
+## 设计快照:阶段 5 插件化扩展架构
 
-**日期**:2026-10-08
-
-### 背景
-
-阶段 4 结束时,项目有 4 个工具但 [src/App.tsx](../src/App.tsx) 仍是 if/else 硬编码 —— **每加一个工具要改两处**(侧边栏按钮 + 渲染分支),Main 端每加一个需 Node 能力的工具也要多注册一个 handler。加第 5 个工具改 2 处,加第 50 个还是改 2 处,而 App.tsx 会涨到 300 行。
-
-同时 [electron/preload.ts](../electron/preload.ts) 把**所有**能力一次性 `exposeInMainWorld` —— 包括 JSON Formatter 这种完全不需要 Node 能力的工具,也能调到 `bigBase64()`。**这违反了最小权限原则。**
-
-**阶段目标**:把「工具」变成可插拔模块,并建立**真正可执行的权限模型**。
-
-### 决策
-
-**1. 采用「编译时注册」(方案 A),不做运行时加载**
-
-工具是项目源码里的模块,通过一个 import 数组注册。**不**实现「扫描本地目录 + 动态 import 加载」。
-
-**2. 注册表采用「单一数据源 + 声明与实现分离」**
-
-```ts
-// shared/tool-manifest.ts —— 纯数据,Main 与 Renderer 都能安全 import
-export const TOOL_MANIFEST = [
-  { id: "json-formatter", name: "JSON Formatter", icon: "{}", order: 1, permissions: [] },
-  { id: "base64",         name: "Base64 工具",    icon: "🔢", order: 2, permissions: ["fs:read"] },
-  { id: "big-base64",     name: "大文件 Base64",  icon: "📦", order: 3, permissions: ["fs:read"] },
-  { id: "system-info",    name: "系统信息",       icon: "🖥️", order: 4, permissions: ["sys:info", "window:hide"] },
-] as const;
-```
-
-```ts
-// src/tools/index.ts —— 只在 Renderer,负责「id → 组件」映射
-export const TOOL_COMPONENTS: Record<string, React.ComponentType> = { ... }
-```
-
-**关键约束:共享文件里绝不能出现 React 组件。**
-
-**3. `ctx`(能力上下文)在 Renderer 组装,Main 只负责「实现能力 + 校验」**
-
-```ts
-// Renderer:按当前工具的 permissions 裁剪出 ctx
-// JsonFormatter(permissions: []) → ctx = {}            ← 什么都没有
-// Base64Tool(permissions: ["fs:read"]) → ctx = { fs: {...} }
-```
-
-**4. 权限校验的三层模型**
-
-| 层 | 机制 | 防什么 |
-|---|---|---|
-| ① 通道存在性 | 没声明权限的工具,对应 IPC 通道**根本不注册** | 越权调用(物理上不存在) |
-| ② 来源校验 | `event.sender`(Electron 运行时注入,调用方改不了) | 伪造身份的调用 |
-| ③ 入参校验 | 路径/大小/格式校验 | 合法来源传来的恶意数据 |
-
-### 为什么这样设计
-
-1. **单一数据源避免「两端不同步」** —— 若 Main 和 Renderer 各存一份完整清单,会出现「UI 显示有权限、Main 校验说没权限」这类极难排查的 Bug。共享纯数据文件让 TypeScript 在**编译期**保证两端一致。
-
-2. **声明与实现分离是分期演进的接口位** —— 共享的只有元数据(`meta` + `permissions`),组件映射留在 Renderer。这个结构在阶段 7 做懒加载时,正好是插入 `React.lazy()` 的位置;在做运行时加载(B 方案)时,正好是「加载器」要替换的位置。**契约不变,只是数据来源变。**
-
-3. **`ctx` 必须在 Renderer 组装,是技术约束不是选择** —— IPC 只能传数据(结构化克隆),**传不了函数**。`ctx.fs.selectAndReadFile` 这个对象必须存在于使用它的内存里。Main 就算组装好也传不过去。
-
-4. **权限校验的依据不能来自调用方** —— 若用入参 `{ toolId: "base64" }` 做校验,攻击者填 `toolId: "system-info"` 即可冒充。**身份必须来自框架注入(`event.sender`)或物理上不存在(未注册的通道)。**
-
-5. **`permissions` 在 A 阶段也立即有价值** —— 虽然编译时注册下所有代码可信、拦不住人,但它是**可被程序查询的元数据**:改通用机制时能一行 `filter()` 算出影响面;审计/文档/商店上架要求时能一眼看全能力清单。**「可查询 = 可自动化」,这是声明式优于命令式的根本原因。**
-
-### 替代方案(已否决)
-
-| 方案 | 否决理由 |
-|---|---|
-| 运行时扫描目录 + 动态 `import()`(方案 B) | 架构契约与 A **完全相同**,只多了「加载器」(readdir + 动态 import + 错误处理 + 路径安全校验)约 100 行。**没有权限模型的运行时加载 = 纯粹的安全漏洞** —— 应在理解权限模型之后再补 |
-| Main 存清单,Renderer 通过 IPC 拉取(方案 β) | 能跑,但 Renderer 首屏要等一个 IPC 往返 → **首屏空白 + 需处理失败态**;且失去编译期类型校验 |
-| Renderer 存清单,Main 启动时向 Renderer 要(方案 α) | **循环依赖**:Main 要先有窗口才能问 Renderer,而窗口是 Main 创建的。且权威性反了 —— 让保安向陌生人要监控录像 |
-| 两边各存一份完整清单 | 两端会不同步(改一边忘另一边 / 字段内容不一致)→ 极难排查 |
-| 继续用 `window.electronAPI` 扁平对象 | **违反最小权限**:不需要 Node 能力的工具也能调到全部能力。「按功能命名 + 一次性全暴露」无法做到按工具裁剪 |
-| 在 Main 组装 ctx 传给 Renderer | **技术上不可能** —— 函数不可跨 IPC 序列化 |
-| 用入参 `toolId` 做权限校验 | 调用方自己填的身份信息,可任意伪造,等于没校验 |
-
-### 后果
-
-**正面:**
-- 加一个工具只需**改 1 个文件、加 1 个配置项**(`TOOL_MANIFEST` + 组件映射),侧边栏自动出现
-- 权限从「隐式散落在实现里」变成「集中显式声明」,可查询、可审计
-- 权限模型的三层防御为未来「运行时加载第三方插件」打好了地基
-
-**代价与遗留问题:**
-- 共享文件里新增了 `as const` 的元数据数组,**每加工具仍需改两个文件**(manifest + components),这是 A 方案的固有成本
-- **`permissions` 在 A 阶段只是「声明」,不是「强制」** —— 编译时注册下所有代码可信,工具可直接 `import("node:fs")` 绕过。**真正的强制要在 B 阶段才成立**
-- `ctx` 的裁剪逻辑在 Renderer 执行,**理论上可被 Renderer 内部代码绕过** —— 真正的边界仍然在 Main 的 handler 注册与 `event.sender` 校验
-
-### 规模扩大 10 倍
-
-- 工具增至 50 个:侧边栏需要分组/搜索;`TOOL_MANIFEST` 需要拆分为多文件按类目组织;组件映射必须做懒加载(50 个 React 组件全量 import 会拖慢启动)
-- 若开放第三方插件:必须从 A 迁移到 B(运行时加载)+ 沙箱隔离 + 权限弹窗授权 + 签名校验,`permissions` 从「声明」升级为「运行时强制」
-- Main 端 handler 需要按能力重组命名空间(`ctx:fs:*` / `ctx:sys:*`),并引入统一的校验中间件而非逐个 handler 手写
-- 需要考虑工具间通信(事件总线 / 共享状态)→ 对应架构演进路线的 V4
+> 完整 ADR 正文见 [decisions.md](decisions.md) 的 **ADR-006**。本文件只保留阶段复盘与实现记录。
 
 ---
 

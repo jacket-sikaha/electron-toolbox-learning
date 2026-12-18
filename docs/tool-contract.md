@@ -1,127 +1,86 @@
-# 工具契约(Tool Contract)
+# 工具契约
 
-> 阶段 5 插件化架构的核心设计文档。
-> 定义「工具」与「框架」之间的双向合同 —— 工具声明自己是谁、要什么;框架告诉工具能怎么用自己。
->
-> 相关:[architecture.md](architecture.md) 的 ADR-006 · [knowledge-map.md](knowledge-map.md)
+本文定义当前工具与框架之间的双向契约。工具声明自己是谁、需要什么权限，框架按声明提供能力和 IPC 通道。
 
----
+本文属于规范层，跟随当前代码更新。契约变化时同步更新本文和 ADR。历史决策见 [decisions.md](decisions.md) 的 ADR-006、ADR-007、ADR-008、ADR-013，阶段实现见 [architecture.md](architecture.md)，学习进度见 [knowledge-map.md](knowledge-map.md)。
 
 ## 一、这份文档解决什么问题
 
-### 阶段 4 结束时的现状
+阶段 4 结束时，工具切换和渲染都写在 `apps/desktop/src/App.tsx` 里。每加一个工具要同时修改侧边栏按钮和渲染分支。Preload 也一次性暴露全部能力，JSON Formatter 能调到不需要的文件读取接口。
 
-```tsx
-// src/App.tsx —— 每加一个工具,改两处
-<button onClick={() => setActiveTool("json")}>JSON 格式化</button>   // ① 侧边栏
-<button onClick={() => setActiveTool("base64")}>Base64</button>
-...
-{activeTool === "json" && <JsonFormatter />}                        // ② 渲染分支
-{activeTool === "base64" && <Base64Tool />}
-```
+阶段 5 引入工具清单、能力上下文和组件映射。当前实现又增加了 `React.lazy` 按需加载、注册表一致性检查，以及 `git-proxy` 的条件 IPC 注册。
 
-```ts
-// electron/preload.ts —— 所有能力一次性全暴露
-contextBridge.exposeInMainWorld("electronAPI", {
-  selectAndReadFile, getSystemInfo, hideWindow, bigBase64, onBase64Progress,
-});
-```
-
-**两个问题:**
-
-1. **不可扩展** —— 加工具要改 N 处,`App.tsx` 会无限膨胀
-2. **违反最小权限** —— JSON Formatter 完全不需要 Node 能力,却能调到 `bigBase64()`
-
-### 本文档定义的答案
-
-| 问题 | 答案 |
+| 问题 | 当前答案 |
 |---|---|
-| 工具怎么被框架发现? | `TOOL_MANIFEST`(共享纯数据) |
-| 工具怎么被渲染? | `TOOL_COMPONENTS`(Renderer 独占映射) |
-| 工具怎么拿到 Node 能力? | `ctx` 能力注入(按 `permissions` 裁剪) |
-| 怎么保证工具不越权? | Main 三层校验(通道存在性 / 来源 / 入参) |
+| 工具怎么被框架发现 | `apps/desktop/shared/tool-manifest.ts` 中的 `TOOL_MANIFEST` |
+| 工具怎么被渲染 | `apps/desktop/src/tools/index.ts` 中的 `TOOL_COMPONENTS` |
+| 工具怎么拿到能力 | Renderer 根据 `permissions` 组装并裁剪 `ctx` |
+| 清单和组件怎么保持一致 | `auditRegistry()` 双向检查 id，构建脚本检查代码分包 |
+| 工具不越权的边界在哪里 | Main 是否注册对应 IPC 通道，以及 handler 的入参校验 |
 
----
+## 二、工具声明
 
-## 二、ToolModule 契约:工具向框架声明什么
+`apps/desktop/shared/tool-manifest.ts` 只放纯数据和纯函数，Main 与 Renderer 都导入这一份文件。
 
 ```ts
-// shared/tool-manifest.ts —— 纯数据,Main 与 Renderer 都能安全 import
+export type Permission =
+  | "fs:read"
+  | "sys:info"
+  | "window:hide"
+  | "git:proxy"
+  | "clipboard"
+  | "net";
 
-/** 工具元信息:侧边栏消费者 */
 export interface ToolMeta {
-  id: string;        // 唯一标识:路由匹配、IPC 通道命名、权限校验的 key
-  name: string;      // 侧边栏显示名
-  icon: string;      // 侧边栏图标(emoji 或字符,阶段 7 可换 SVG)
-  order: number;     // 排序位置(侧边栏按此升序)
+  id: string;
+  name: string;
+  icon: string;
+  order: number;
 }
 
-/** 一个工具的完整声明 */
 export interface ToolManifestEntry {
   meta: ToolMeta;
-  permissions: Permission[];   // 声明需要的能力 —— 决定 ctx 注入什么、Main 注册哪些通道
+  permissions: readonly Permission[];
 }
 ```
 
-**注意:共享文件里没有 `component`。** 组件映射在 Renderer:
+当前工具清单：
+
+| 工具 id | 名称 | permissions | 能力说明 |
+|---|---|---|---|
+| `json-formatter` | JSON Formatter | `[]` | 纯 Renderer 逻辑，不需要 Node 能力 |
+| `base64` | Base64 工具 | `["fs:read"]` | 通过系统对话框选择并读取 10MB 以内的文件 |
+| `big-base64` | 大文件 Base64 | `["fs:read"]` | 通过系统对话框选择大文件，流式转换并在 Worker 中编码 |
+| `system-info` | 系统信息 | `["sys:info", "window:hide"]` | 读取系统信息，隐藏当前窗口到托盘 |
+| `git-proxy` | Git 代理 | `["git:proxy"]` | 查询、启用、恢复 git 全局 HTTP 代理 |
+
+`clipboard` 和 `net` 是预留权限，目前没有工具声明，也没有对应能力实现。`getToolsUsingPermission(permission)` 可以查询某个权限影响哪些工具。
+
+共享清单不包含 React 组件。组件映射只存在于 Renderer：
 
 ```ts
-// src/tools/index.ts —— 只在 Renderer
-export const TOOL_COMPONENTS: Record<string, React.ComponentType<ToolProps>> = {
+// apps/desktop/src/tools/index.ts
+const GitProxyTool = lazy(() =>
+  import("./GitProxyTool").then((m) => ({ default: m.GitProxyTool }))
+);
+
+export const TOOL_COMPONENTS: Record<string, ComponentType<ToolProps>> = {
   "json-formatter": JsonFormatter,
-  "base64": Base64Tool,
+  base64: Base64Tool,
   "big-base64": BigFileBase64Tool,
   "system-info": SystemInfoTool,
+  "git-proxy": GitProxyTool,
 };
 ```
 
-### 为什么 `meta` 和 `component` 必须分开
+Main 导入共享清单时只得到纯数据，不会把 React、样式或浏览器 API 拉进主进程产物。`TOOL_COMPONENTS` 使用 `React.lazy`，每个工具生成独立 chunk。`auditRegistry(manifestIds)` 检查清单与组件映射是否双向一致，`apps/desktop/scripts/check-code-split.mjs` 在构建阶段检查分包结果。
 
-| | `meta`(共享) | `component`(Renderer 独占) |
-|---|---|---|
-| **消费者** | 侧边栏 / 路由 / Main 权限注册 | 页面渲染器 |
-| **加载时机** | 全量(要列出所有工具) | 按需(同一时刻只渲染一个) |
-| **能在 Main 加载吗** | ✅ 纯数据 | 🔴 React 组件,Main 没有 DOM |
+## 三、ToolContext 契约
 
-**混在一起的后果:** Main `import` 共享文件时,被迫把 4 个 React 组件(含样式、浏览器 API)拉进自己的 bundle —— 不仅浪费,还会直接报错。**所以共享文件必须只放纯数据。**
-
-**额外收益:** `TOOL_COMPONENTS` 这个映射表,正是阶段 7 插入 `React.lazy()` 的位置。
-
----
-
-## 三、ToolContext 契约:框架向工具提供什么
-
-### 工具**不能**这样做
+工具组件只通过 `ctx` 使用框架能力，不直接调用 `ipcRenderer`。直接调用会暴露通道名，也会绕过权限裁剪，通道改名时还会让工具实现全部失效。
 
 ```ts
-// 🔴 工具内部直接调 ipcRenderer
-import { ipcRenderer } from "electron";
-const file = await ipcRenderer.invoke("tool:select-and-read-file");
-```
-
-**三个问题:**
-
-1. **工具知道了通道名** —— 那是框架的实现细节
-2. **工具能调任意通道** —— 包括它没声明权限的,`permissions` 形同虚设
-3. **通道改名 → 所有工具全崩** —— 框架与工具被硬编码绑死
-
-### 工具**应该**这样做
-
-```ts
-// ✅ 工具只用 ctx,永远不碰 ipcRenderer
-function Base64Tool({ ctx }: ToolProps) {
-  const handleSelect = async () => {
-    const file = await ctx.fs.selectAndReadFile();
-  };
-}
-```
-
-### 契约定义
-
-```ts
-// src/tools/types.ts —— Renderer 使用的能力契约
-
-/** 框架能提供的全部能力 */
+// apps/desktop/src/tools/types.ts
 export interface ToolContext {
   fs: {
     selectAndReadFile(): Promise<FileContent | null>;
@@ -133,195 +92,134 @@ export interface ToolContext {
   window: {
     hide(): Promise<void>;
   };
+  gitProxy: {
+    status(): Promise<GitProxyStatus>;
+    enable(rawAddress: string): Promise<GitProxyStatus>;
+    disable(): Promise<GitProxyStatus>;
+  };
 }
 
-/** 工具组件收到的 props */
 export interface ToolProps {
-  ctx: Partial<ToolContext>;   // ← 已按该工具的 permissions 裁剪
+  ctx: Partial<ToolContext>;
 }
 ```
 
-### 裁剪:ctx 是「按权限裁剪的视图」,不是 electronAPI 的封装
+`CONTEXT_PERMISSION_MAP` 把能力命名空间映射到权限名：`fs` 对应 `fs:read`，`system` 对应 `sys:info`，`window` 对应 `window:hide`，`gitProxy` 对应 `git:proxy`。
+
+`apps/desktop/src/tools/context-factory.ts` 中的 `buildContext(permissions)` 按权限组装上下文。没有声明的能力不会出现在返回对象上。JSON Formatter 得到空对象。Base64 和大文件 Base64 只得到 `fs`。系统信息工具得到 `system` 和 `window`。Git 代理工具只得到 `gitProxy`。
+
+`bigBase64(onProgress)` 在同一次调用内订阅并退订进度事件。调用结束时 `finally` 会执行退订，工具组件不需要自己保存清理函数。
+
+`ctx` 是 Renderer 侧的视图裁剪，不是安全边界。Renderer 代码理论上仍能绕过 `ctx` 直接访问 `window.electronAPI`。真正的限制取决于 Main 注册了哪些通道，以及 handler 如何处理参数。
+
+## 四、Main 侧边界
+
+### 当前注册情况
+
+`apps/desktop/electron/main.ts` 当前只对 `git-proxy` 使用条件注册。只有清单中存在 `git-proxy` 且声明 `git:proxy` 时，Main 才注册以下三个通道：
+
+- `tool:git-proxy:git:proxy:status`
+- `tool:git-proxy:git:proxy:enable`
+- `tool:git-proxy:git:proxy:disable`
+
+其余工具的 handler 目前仍无条件注册，包括 `tool:base64:fs:read`、`tool:big-base64:fs:read`、`tool:system-info:sys:info`、`tool:system-info:window:hide`。Main 当前没有实现 `event.sender` 来源校验。`context-factory.ts` 的注释提到 sender 校验，实际代码尚未落地。文档不把计划中的校验写成已实现的能力。
+
+### 入参和操作范围
+
+`git-proxy` 的 enable 通道只接受字符串。Main 把字符串交给共享的 `normalizeProxyAddress` 校验，不把地址拼进 shell 命令。
+
+`apps/desktop/shared/git-proxy.ts` 是 Main、Preload、Renderer 共用的纯契约。它定义代理地址归一化、状态快照、模式和警告类型。地址规则如下：
+
+- 支持纯端口，例如 `7890`。
+- 支持 `host:port`，例如 `127.0.0.1:7890`。
+- 支持带协议的地址，协议只能是 `http`、`https`、`socks4`、`socks5`、`socks5h`。
+- 地址最长 512 个字符，不能包含空白，端口范围为 1 到 65535。
+
+`apps/desktop/electron/git-proxy.ts` 只暴露三个域操作：`readGitProxyStatus`、`enableGitProxy`、`disableGitProxy`。Main 不暴露 `runCommand`、任意参数或工作目录。内部使用 `execFile("git", args)` 调用固定参数，不开启 shell，设置 `windowsHide`、8 秒超时和 1MB `maxBuffer`，并区分 git 不存在和超时。
+
+工具只管理 git 全局 `http.proxy`。`https.proxy` 只作为 legacy 配置产生提示，不写入。状态文件位于 `app.getPath("userData")/git-proxy-state.json`，保存 `original`、`last`、`mode`。状态文件损坏时，Main 把它备份为 `.broken` 并产生 `state-recovered` 警告。启用前先读取原值，首次接管时保存 `original`。目标值已经相同时跳过写入。禁用时恢复到 `original`，值已经相同时同样跳过写入。
+
+### 最小权限的现状
+
+Renderer 的 `ctx` 裁剪限制了正常工具代码能看见的能力。Main 的条件注册只覆盖 `git-proxy`。其他 handler 仍是无条件注册，来源校验尚未实现。`auditPermissions()` 只记录日志，不构成运行时强制。
+
+后续如果要把声明变成所有工具的物理边界，需要把其余 handler 改为按清单注册，并在 Main 增加 `event.sender` 校验。改动完成前，文档和代码都不能声称三层校验已经全部实现。
+
+## 五、权限清单
 
 ```ts
-// 框架组装 ctx 的逻辑(Renderer 侧)
-function buildContext(permissions: readonly Permission[]): Partial<ToolContext> {
-  const ctx: Partial<ToolContext> = {};
-  if (permissions.includes("fs:read"))     ctx.fs = makeFsApi();
-  if (permissions.includes("sys:info"))    ctx.system = makeSystemApi();
-  if (permissions.includes("window:hide")) ctx.window = makeWindowApi();
-  return ctx;
-}
-```
-
-| 工具 | `permissions` | 拿到的 `ctx` |
-|---|---|---|
-| JSON Formatter | `[]` | `{}` ← **什么都没有** |
-| Base64 工具 | `["fs:read"]` | `{ fs: {...} }` |
-| 大文件 Base64 | `["fs:read"]` | `{ fs: {...} }` |
-| 系统信息 | `["sys:info", "window:hide"]` | `{ system: {...}, window: {...} }` |
-
-**这就是 ctx 存在的全部理由:不是「方便用」,而是「按工具裁剪」。**
-
-### 与 `window.electronAPI` 的对比
-
-| | `window.electronAPI` | `ctx` |
-|---|---|---|
-| 暴露时机 | 应用启动时一次性全暴露 | 工具激活时按权限组装 |
-| 暴露范围 | 全部能力 | 只暴露声明过的 |
-| 命名方式 | 按**功能**(`selectAndReadFile`) | 按**能力**(`fs`) |
-| 粒度 | 一个全局巨型对象 | 每个工具一份,互不可见 |
-
----
-
-## 四、Main 侧:权限校验的三层模型
-
-### 核心原则
-
-> **任何由被校验方提供的身份信息都不可信。**
-> 身份必须来自「框架注入的上下文」,或者「物理上不存在」。
-
-### 第一层:通道存在性(注册期)
-
-**没声明权限的工具,对应的 IPC 通道根本不注册。**
-
-```ts
-// electron/main.ts —— 启动时,根据 TOOL_MANIFEST 决定注册哪些 handler
-
-for (const tool of TOOL_MANIFEST) {
-  if (tool.permissions.includes("fs:read")) {
-    registerFsHandlers(tool.meta.id);   // → ipcMain.handle(`tool:${tool.meta.id}:fs:read`, ...)
-  }
-  if (tool.permissions.includes("sys:info")) {
-    registerSystemHandlers(tool.meta.id);
-  }
-}
-```
-
-**效果:**
-
-| 通道名 | 是否注册 | 原因 |
-|---|---|---|
-| `tool:base64:fs:read` | ✅ 存在 | base64 声明了 `fs:read` |
-| `tool:json-formatter:fs:read` | 🔴 **不存在** | json-formatter 没声明 —— 调用直接 reject |
-
-**「没声明权限」在物理上等于「这个通道不存在」—— 不是「调用了再拒绝」,而是「根本不存在」。**
-
-### 第二层:来源校验(运行期)
-
-```ts
-ipcMain.handle("tool:base64:fs:read", (event) => {
-  // event.sender 由 Electron 运行时注入,调用方改不了
-  if (event.sender !== mainWindow?.webContents) {
-    throw new Error("非法来源");
-  }
-  ...
-});
-```
-
-| 信息来源 | 可信度 |
-|---|---|
-| 入参 `{ toolId: "base64" }` | 🔴 调用方自己填的,可任意伪造 |
-| `event.sender` | ✅ 运行时注入,调用方无法篡改 |
-
-**这就是阶段 2「零入参 = 零攻击面」原理的另一面:不要问「你是谁」(会撒谎),要看「你从哪来」(框架告知)。**
-
-### 第三层:入参校验(纵深防御)
-
-**即使来源合法,也要校验入参本身** —— 合法工具也可能传错/传恶意数据。
-
-```ts
-// 已有的例子:阶段 2 的 10MB 限制
-if (fileSize > MAX_FILE_SIZE) throw new Error("文件过大");
-```
-
----
-
-## 五、权限清单(Permission)
-
-```ts
-// shared/tool-manifest.ts
 export type Permission =
-  | "fs:read"       // 读取本地文件(通过 dialog 选择,零入参)
-  | "sys:info"      // 读取系统信息(平台/CPU/内存/版本)
-  | "window:hide"   // 隐藏/显示窗口
-  | "clipboard"     // 剪贴板读写
-  | "net";          // 网络请求
+  | "fs:read"       // 通过系统对话框读取本地文件
+  | "sys:info"      // 读取平台、CPU、内存和版本信息
+  | "window:hide"   // 隐藏当前窗口
+  | "git:proxy"     // 管理 git 全局 HTTP 代理
+  | "clipboard"     // 剪贴板读写，预留
+  | "net";          // 网络请求，预留
 ```
 
-**命名约定:`能力域:操作`。** 能力域对应 `ctx` 上的命名空间(`fs:read` → `ctx.fs`),这样权限声明与 ctx 结构可以一一对应。
+权限命名采用 `能力域:操作`。能力域对应 `ToolContext` 上的命名空间。当前四个能力域分别映射到 `fs:read`、`sys:info`、`window:hide`、`git:proxy`。
 
-### `permissions` 在「编译时注册」阶段的价值
+声明式权限有两个直接用途：
 
-代码全部可信、拦不住人 —— **那为什么现在就写?**
+1. 集中管理。查看 `TOOL_MANIFEST` 就能知道每个工具声明了哪些系统能力。
+2. 查询影响面。`getToolsUsingPermission("fs:read")` 返回 `["base64", "big-base64"]`，修改通用文件读取机制前可以先确认影响范围。
 
-**两条「今天就能兑现」的价值:**
+`auditPermissions()` 在启动时记录权限声明，帮助发现清单与代码的偏差。它只提供诊断信息，不阻止调用。
 
-1. **集中管理** —— 把「散落在实现里的隐式事实」变成「集中的显式声明」。现在想知道「这个应用碰了哪些系统能力」要通读 preload;有了它一眼看全(**商店上架都要求填这张表**)
+## 六、数据流
 
-2. **影响面可查询** —— 要改通用机制(如「所有文件读取加 10 秒超时」)时:
-   ```ts
-   TOOL_MANIFEST.filter(t => t.permissions.includes("fs:read"))
-   // → 一行拿到受影响工具清单,不用翻源码考古
-   ```
+```text
+Renderer
+  App.tsx
+    从 apps/desktop/shared/tool-manifest.ts 读取 TOOL_MANIFEST
+    按 activeTool 找到当前工具的 permissions
+    调用 buildContext(permissions) 得到裁剪后的 ctx
+    从 TOOL_COMPONENTS 取 React.lazy 包装的组件
+    把 ctx 传给工具组件
 
-> **可查询 = 可自动化。**
-> **这是「声明式」优于「命令式」的根本原因 —— 不是因为它优雅,是因为它能被程序处理。**
+  工具组件
+    调用 ctx.gitProxy.status()
+    或调用 ctx.gitProxy.enable("127.0.0.1:7890")
 
-**更关键的是时机:** `permissions` 的**写入成本随工具数量增长**,而**读取价值立刻兑现**。现在写是「设计时顺便声明」;以后补是「考古」—— 要回忆一个三个月前写的工具用了什么能力。
+  context-factory.ts
+    通过 window.electronAPI.gitProxy 调用 Preload
 
----
+Preload
+  只转发固定方法
+  不做 git-proxy 地址校验
 
-## 六、数据流全景
-
-```
-┌─────────────────────────── Renderer ───────────────────────────┐
-│                                                                 │
-│  App.tsx                                                        │
-│    import { TOOL_MANIFEST } from "../shared/tool-manifest"      │
-│    import { TOOL_COMPONENTS } from "./tools"                    │
-│                                                                 │
-│    当前工具 = TOOL_MANIFEST.find(t => t.meta.id === activeId)   │
-│    ctx      = buildContext(当前工具.permissions)   ← 裁剪!      │
-│    组件     = TOOL_COMPONENTS[activeId]                         │
-│                                                                 │
-│    <组件 ctx={ctx} />   ← 没有权限的能力根本不在 ctx 上         │
-│         │                                                       │
-│         │ ctx.fs.selectAndReadFile()                            │
-│         ▼                                                       │
-│    ipcRenderer.invoke("tool:base64:fs:read")                    │
-└─────────┬───────────────────────────────────────────────────────┘
-          │  IPC(只能传数据,不能传函数)
-┌─────────▼─────────────────────────── Main ──────────────────────┐
-│                                                                 │
-│  import { TOOL_MANIFEST } from "../shared/tool-manifest"        │
-│                                                                 │
-│  启动时:按 permissions 决定注册哪些 handler                     │
-│    tool:base64:fs:read      ✅ (base64 声明过)                  │
-│    tool:json-formatter:*    🔴 未注册(没声明)                   │
-│                                                                 │
-│  handler 内部:                                                  │
-│    ① 校验 event.sender(来源)                                   │
-│    ② 校验入参(大小/路径/格式)                                  │
-│    ③ 执行真正的能力(dialog / fs / os)                          │
-└─────────────────────────────────────────────────────────────────┘
+Main
+  TOOL_MANIFEST 中的 git-proxy 声明 git:proxy 时注册三个通道
+  status 调用 readGitProxyStatus()
+  enable 只接受字符串并调用 enableGitProxy()
+  disable 调用 disableGitProxy()
+  共享 normalizeProxyAddress 校验地址
+  execFile 调用固定 git 参数，不开启 shell
+  读写 git 配置和 userData 下的状态文件
 ```
 
-**这张图里最重要的一点:**
+`TOOL_MANIFEST` 是 Main 和 Renderer 共用的单一数据源。`ctx` 在 Renderer 本地组装，因为 IPC 只能传递可结构化克隆的数据，方法不能跨进程传递。
 
-> **`TOOL_MANIFEST` 是同一个数组,被两边各自 `import` —— 单一数据源。**
-> **`ctx` 是 Renderer 本地组装的 —— 因为它含方法,方法过不了 IPC。**
+## 七、加一个新工具的检查项
 
----
+1. 在 `apps/desktop/shared/tool-manifest.ts` 增加清单项，声明 id、名称、图标、顺序和权限。
+2. 在 `apps/desktop/src/tools/` 增加工具组件，并在 `apps/desktop/src/tools/index.ts` 的 `TOOL_COMPONENTS` 中注册懒加载映射。
+3. 如果增加新能力，在 `Permission`、`ToolContext`、`CONTEXT_PERMISSION_MAP` 和 `buildContext` 中同时补齐。
+4. 在 Preload 暴露固定方法，在 Main 注册固定通道并校验入参。
+5. 需要新 IPC 通道时，优先按清单条件注册，不要默认无条件注册。
+6. 运行 `auditRegistry()` 相关检查和桌面端构建，确认清单、组件和代码分包一致。
 
-## 七、自我检查
+## 八、自我检查
 
 | 问题 | 答案 |
 |---|---|
-| 加一个新工具要改几个文件? | **2 个**:`shared/tool-manifest.ts`(加一条)+ `src/tools/index.ts`(加一行映射) |
-| 怎么保证两端清单一致? | 同一份数据被两边 import,TypeScript 编译期校验 |
-| 为什么 ctx 不能在 Main 组装? | IPC 只能传数据(结构化克隆),**函数不可序列化** |
-| 为什么不用入参 `toolId` 做权限校验? | 调用方自己填的身份可任意伪造 → 等于没校验 |
-| A 阶段 permissions 拦得住人吗? | **拦不住**(编译期注册,所有代码可信)。它是「可查询的元数据」,不是「强制边界」 |
-| 什么时候 permissions 变成真正的强制? | 迁移到 B 方案(运行时加载)之后 |
-| A 阶段为什么不直接做 B? | 两者**架构契约完全相同**,B 只多一个「加载器」(≈100 行)。**没有权限模型的运行时加载 = 纯粹的安全漏洞** —— 应先理解权限模型 |
+| 加一个新工具通常改哪里 | 修改共享清单和 Renderer 组件映射，必要时增加能力和 Main handler |
+| 怎么保证清单与组件一致 | `auditRegistry()` 双向检查，构建脚本检查代码分包 |
+| 为什么 `ctx` 不能在 Main 组装 | IPC 只能传数据，方法不能结构化克隆 |
+| 为什么不用入参 `toolId` 做权限判断 | 调用方可以伪造 `toolId`，不能作为可信身份 |
+| 当前 Renderer 的 `ctx` 裁剪能阻止恶意 Renderer 吗 | 不能，它是正常调用路径下的最小权限视图 |
+| 当前 Main 对所有工具都按清单注册吗 | 不是，目前只有 `git-proxy` 按清单条件注册 |
+| 当前 Main 有 `event.sender` 校验吗 | 没有 |
+| 当前哪些权限只是预留 | `clipboard` 和 `net` |
+| `git-proxy` 能执行任意命令吗 | 不能，只暴露 status、enable、disable 三个域操作 |
+| 为什么单独共享 `git-proxy.ts` | Main、Preload、Renderer 需要同一套地址和状态契约 |

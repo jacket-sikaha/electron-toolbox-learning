@@ -1,5 +1,8 @@
 # Learning Protocol
 
+> **层**：方法层 —— 规定「怎么学、怎么验证、怎么记」。阶段进展不写这里。
+> **下游**：knowledge-map.md（状态）、architecture.md（复盘）、bug-lab.md / performance.md（证据）。
+
 > 本文件定义本项目的学习方法论,所有后续学习都以本协议为准。
 > 来源:`project-driven-framework-learning` Skill,针对 Electron + 用户背景(2 年 React/Next.js/Taro 经验)做适配。
 
