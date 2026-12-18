@@ -1,3 +1,8 @@
+// ⚠ 已废弃（当前发布走 GitHub provider）
+//   本脚本只适用于 electron-builder 的 generic provider。electron-builder.yml 已改为
+//   provider: github，正常流程不再需要它。保留原因：bug-lab E-002 的教学案例。
+//   要复现，需临时把 publish 改回 generic 并指定 url。
+//
 // 本地更新源(仅用于验证 electron-updater 的 generic provider,不要用于生产)
 //
 // 用法:

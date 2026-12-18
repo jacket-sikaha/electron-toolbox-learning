@@ -1,0 +1,59 @@
+# electron-builder.yml —— 打包与发布配置
+#
+# 从 package.json 的 build 字段抽出来,原因:
+#   1. 发布配置（provider / owner / repo）要跟着仓库走,和 npm 依赖无关
+#   2. CI 里只需要看这一个文件就知道产物会去哪
+
+appId: com.electron.toolbox
+productName: ElectronToolbox
+
+directories:
+  # ⚠ 不能用 dist:那是 Vite 的渲染产物目录,安装包会和 index.html 混在一起。
+  output: release
+  buildResources: build
+
+files:
+  - dist/**
+  - dist-electron/**
+
+# electron-updater 用它生成 resources/app-update.yml。
+# dev 模式对应的文件是 dev-app-update.yml —— 两处必须同构。
+publish:
+  provider: github
+  owner: jacket-sikaha
+  repo: electron-toolbox-learning
+  releaseType: release
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
+
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
+
+mac:
+  target:
+    # dmg 给人下载,zip 给自动更新（Squirrel.Mac 只认 zip）
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  icon: build/icon.png
+  category: public.app-category.developer-tools
+  # 暂无签名预算:显式关掉签名,行为可预测。
+  # 以后有证书时,删掉这两行并配置 CSC_LINK / CSC_KEY_PASSWORD 即可。
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+
+dmg:
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+

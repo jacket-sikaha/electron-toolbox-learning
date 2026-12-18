@@ -46,7 +46,7 @@
 // autoInstallOnAppQuit = true（用户不点就下次退出时装）—— 正在用工具的人不会被强行重启。
 // ════════════════════════════════════════════════════════════════════════════
 
-import { app, Notification } from "electron";
+import { app, Notification, shell } from "electron";
 // ⚠ 注意这个 import 的写法:必须是 `electron-log/main`,不能是 `electron-log`。
 // 原因见 electron-log@5.4.4 的 package.json exports:
 //   ".": { "browser": "./src/renderer/index.js", "default": "./src/index.js" }
@@ -57,7 +57,13 @@ import { app, Notification } from "electron";
 import log from "electron-log/main";
 
 import { join } from "node:path";
-import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { autoUpdater } from "electron-updater";
 import type { ProgressInfo, UpdateInfo } from "electron-updater";
 
@@ -354,10 +360,15 @@ export function initAutoUpdater(): void {
     //
     // 所以除了把开关打开,checkForUpdatesNow() 里还把「返回 null」
     // 当成一次需要上报的失败,让这种静默拒绝不可能再悄悄发生。
-    const feedUrl = "http://127.0.0.1:8080/updates/";
-    autoUpdater.setFeedURL({ provider: "generic", url: feedUrl });
+    // 更新源不再写死在这里 —— 它来自 dev-app-update.yml(provider=github)。
+    //
+    // 之前 dev 用 setFeedURL 指 localhost、打包用 publish 字段指另一个地址,
+    // 等于「同一件事两处配置」。只要有一处忘了改,就会出现
+    // 「dev 能测、打包后失效」的偏差。现在只保留一个来源。
     autoUpdater.forceDevUpdateConfig = true;
-    log.info(`[updater] dev 模式:更新源 ${feedUrl},forceDevUpdateConfig=true`);
+    log.info(
+      "[updater] dev 模式:更新源来自 dev-app-update.yml (provider=github)",
+    );
   }
 
   // ── 事件 → 状态机 ──────────────────────────────────────────────────
@@ -382,8 +393,7 @@ export function initAutoUpdater(): void {
   autoUpdater.on("download-progress", (p: ProgressInfo) => {
     // 进度事件一秒可能来几十次:只更新文字,每 10% 一个台阶才重建菜单
     message = `下载中 ${Math.floor(p.percent)}%(${(
-      p.transferred /
-      1048576
+      p.transferred / 1048576
     ).toFixed(1)} / ${(p.total / 1048576).toFixed(1)} MB)`;
     log.info(`[updater] ${message}`);
 
@@ -427,6 +437,21 @@ export function initAutoUpdater(): void {
  * 返回一句人话,方便调用方直接显示(菜单 / 日志)。
  */
 export async function checkForUpdatesNow(): Promise<string> {
+  // ── 未签名的 macOS:不做自动更新,直接引导到下载页 ──────────────────
+  //
+  // electron-updater 在 macOS 上走 Squirrel.Mac,它会校验新旧应用的
+  // 代码签名;未签名时更新必然失败。与其让用户看到一条英文报错,
+  // 不如明确告诉他「去下载新包」。
+  //
+  // 将来有签名证书时,删掉这个分支即可,其余代码不用动。
+  if (process.platform === "darwin") {
+    const downloadUrl =
+      "https://github.com/jacket-sikaha/electron-toolbox-learning/releases/latest";
+    setState("idle", "macOS 未签名版本不支持自动更新,已打开下载页");
+    void shell.openExternal(downloadUrl);
+    return "macOS 未签名版本不支持自动更新,已为你打开下载页";
+  }
+
   try {
     const result = await autoUpdater.checkForUpdates();
 
