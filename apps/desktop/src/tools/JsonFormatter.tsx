@@ -1,25 +1,7 @@
-// JsonFormatter.tsx —— 第一个工具
-//
-// 设计判断:这个工具的逻辑放在 Renderer,因为:
-//   1. 不需要 Node API(JSON.parse 是浏览器原生)
-//   2. 不需要文件 IO(用户自己粘贴 JSON)
-//   3. 不需要系统 API
-// 如果一个功能不需要 Node,就放 Renderer —— 最小权限原则。
-//
-// ────────────────────────────────────────────────────────────────────────
-// 阶段 5 变化:它现在收到 ToolProps,但 permissions 是 [] → ctx = {}
-//
-// 这不是「忘了给它能力」,而是最小权限原则的正面体现:
-//   阶段 4 它虽然不用 Node,却仍然能调到 window.electronAPI.bigBase64();
-//   阶段 5 它连 ctx.fs 这个属性都访问不到 —— 因为框架根本没创建它。
-//
-// 这个组件本身只是 boilerplate,你不需要重点看。
-// 重点看的是「它放在 src/tools/ 下、跑在 Renderer 进程、拿到的 ctx 是空对象」
-// 这几个架构事实。
-// ────────────────────────────────────────────────────────────────────────
-
+// JSON 格式化：纯 Renderer 逻辑，不需要任何 Node 能力，所以 permissions=[]、ctx={}。
 import { useState, useMemo } from "react";
 import type { ToolProps } from "./types";
+import { ErrorBanner } from "./ui";
 
 export function JsonFormatter(_props: ToolProps) {
   const [input, setInput] = useState("");
@@ -51,11 +33,7 @@ export function JsonFormatter(_props: ToolProps) {
         </label>
       </header>
 
-      {error && (
-        <div className="error" style={{ padding: "8px 16px" }}>
-          ⚠ {error}
-        </div>
-      )}
+      {error && <ErrorBanner error={error} bar={false} />}
 
       <div className="tool-body">
         <textarea
