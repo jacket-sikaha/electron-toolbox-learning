@@ -10,7 +10,7 @@ catalog:
   "@types/react-dom": ^18.2.0
   "@vitejs/plugin-react": ^4.2.1
   typescript: ^5.9.3
-  vite: ^5.4.21
+  vite: ^6.4.6
 
 # 依赖 lifecycle 脚本白名单（pnpm 10.26+ 用 allowBuilds 取代 onlyBuiltDependencies）。
 allowBuilds:
